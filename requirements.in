@@ -1,0 +1,8 @@
+mlx==0.33.0
+mlx-metal==0.33.0
+mlx-lm==0.32.2
+transformers==5.27.1
+aiohttp==3.14.5
+psutil==7.2.2
+cryptography>=45.0
+certifi

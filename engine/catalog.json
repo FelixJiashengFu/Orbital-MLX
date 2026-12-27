@@ -1,0 +1,607 @@
+[
+  {
+    "id": "Qwen3.6-35B-A3B-4bit",
+    "spec": "35B · 混合专家",
+    "tag": "主力",
+    "purpose": "代码审查、长文推理和图表对照",
+    "vision": true,
+    "revision": "38740b847e4cb78f352aba30aa41c76e08e6eb46",
+    "files": [
+      {
+        "name": "README.md",
+        "size": 724,
+        "sha256": null,
+        "blob": "6bb763042ecef777c32411e65252d17aa0f62b35"
+      },
+      {
+        "name": "chat_template.jinja",
+        "size": 7764,
+        "sha256": null,
+        "blob": "a8755d827c0a7b614c246c4060dfd58ab352a8ff"
+      },
+      {
+        "name": "config.json",
+        "size": 23591,
+        "sha256": null,
+        "blob": "e3a2334ebf2df216742ef3ed4b784417bfffe6fc"
+      },
+      {
+        "name": "configuration.json",
+        "size": 58,
+        "sha256": null,
+        "blob": "d24dba949ee1fe70cc810e4c4709a0bddf4e06ba"
+      },
+      {
+        "name": "generation_config.json",
+        "size": 202,
+        "sha256": null,
+        "blob": "023756cfadf88e5bf69eefeee3e172f38c448d64"
+      },
+      {
+        "name": "model-00001-of-00004.safetensors",
+        "size": 5288196018,
+        "sha256": "09f3e6ecb0b7af6e6a38bc8169a134c821b0924c2679b2bb8f4426ad38d032b8",
+        "blob": "a2b31c0d047b4b528e9e789ba765ff6a9c6df5f7"
+      },
+      {
+        "name": "model-00002-of-00004.safetensors",
+        "size": 5368472749,
+        "sha256": "31dcdb1c49eebdb1505bd14e3cb33f9cf900bd2546b638f2464694ae763a033f",
+        "blob": "6ef94e647bb187f65d947435b781d2727e52e067"
+      },
+      {
+        "name": "model-00003-of-00004.safetensors",
+        "size": 5368324139,
+        "sha256": "3e66de06a1f03dade16a612a368cfce4a4c9caa4efd7d28185454384082cec03",
+        "blob": "3fc47ae0adc479169737d38bd840896acb5aeab0"
+      },
+      {
+        "name": "model-00004-of-00004.safetensors",
+        "size": 4377211365,
+        "sha256": "a5d0cf03519c26f8b506df6b0ba60526e5c08c8cea22d0c21ce92950e58a5422",
+        "blob": "6103cd4079c374472fa36695e8ee53336ab88c03"
+      },
+      {
+        "name": "model.safetensors.index.json",
+        "size": 215755,
+        "sha256": null,
+        "blob": "f714d295484e01790bad8b40c2ce49323d7d2598"
+      },
+      {
+        "name": "preprocessor_config.json",
+        "size": 390,
+        "sha256": null,
+        "blob": "2ea84a437d448ff71b08df68fdd949d5cc4ebb64"
+      },
+      {
+        "name": "processor_config.json",
+        "size": 1312,
+        "sha256": null,
+        "blob": "a3be3e79470d0a5befe0ba5247dfad8717d84529"
+      },
+      {
+        "name": "tokenizer.json",
+        "size": 19989343,
+        "sha256": "87a7830d63fcf43bf241c3c5242e96e62dd3fdc29224ca26fed8ea333db72de4",
+        "blob": "67741b04f23bfdb46501f748ce27865ec82eccfb"
+      },
+      {
+        "name": "tokenizer_config.json",
+        "size": 1139,
+        "sha256": null,
+        "blob": "a068e2468cff426a9b105006e74e044030a6faf4"
+      },
+      {
+        "name": "video_preprocessor_config.json",
+        "size": 385,
+        "sha256": null,
+        "blob": "3ba673a5ad7d4d13f54155ecd38b2a94a6dac8fe"
+      },
+      {
+        "name": "vocab.json",
+        "size": 6722759,
+        "sha256": null,
+        "blob": "0aa0ce0658d60ac4a5d609f4eadb0e8e43514176"
+      }
+    ],
+    "size": 20429167693
+  },
+  {
+    "id": "Qwen3.5-9B-4bit",
+    "spec": "9B · 图文",
+    "tag": "日用",
+    "purpose": "中英对照、截图、课程笔记",
+    "vision": true,
+    "revision": "8b2b98c00a6b4d291155e4890773ca8f769aee53",
+    "files": [
+      {
+        "name": "README.md",
+        "size": 666,
+        "sha256": null,
+        "blob": "3c2aeb25cdf23c52dfa032b50bf8a4a07e4e2591"
+      },
+      {
+        "name": "chat_template.jinja",
+        "size": 7756,
+        "sha256": null,
+        "blob": "a585dec894e63da457d9440ec6aa7caa16d20860"
+      },
+      {
+        "name": "config.json",
+        "size": 3331,
+        "sha256": null,
+        "blob": "0435ae3f4b3c8b907f7359a2f8f7150d316f3435"
+      },
+      {
+        "name": "model-00001-of-00002.safetensors",
+        "size": 5349771222,
+        "sha256": "a68b87558c6ef43f74c2bd63ce7e9092ceddc3101f3def0030774bae5f42aadd",
+        "blob": "ddb369e12da7a96c2b31421b6e7e400911eb7415"
+      },
+      {
+        "name": "model-00002-of-00002.safetensors",
+        "size": 600449850,
+        "sha256": "b0a770bf8469c7f3f18756a0e0283f1c1174344a83e059a4e483f6af4907352d",
+        "blob": "806973de6e6e2e413093b5717ac7ea1bde400466"
+      },
+      {
+        "name": "model.safetensors.index.json",
+        "size": 123592,
+        "sha256": null,
+        "blob": "d366fa524ccd8f4ed93a67c7857597dc56172b92"
+      },
+      {
+        "name": "preprocessor_config.json",
+        "size": 390,
+        "sha256": null,
+        "blob": "2ea84a437d448ff71b08df68fdd949d5cc4ebb64"
+      },
+      {
+        "name": "processor_config.json",
+        "size": 1300,
+        "sha256": null,
+        "blob": "7ad6acdf4203f22b7b990e36ccc3a1fe38563d5e"
+      },
+      {
+        "name": "tokenizer.json",
+        "size": 19989343,
+        "sha256": "87a7830d63fcf43bf241c3c5242e96e62dd3fdc29224ca26fed8ea333db72de4",
+        "blob": "67741b04f23bfdb46501f748ce27865ec82eccfb"
+      },
+      {
+        "name": "tokenizer_config.json",
+        "size": 1139,
+        "sha256": null,
+        "blob": "a068e2468cff426a9b105006e74e044030a6faf4"
+      },
+      {
+        "name": "video_preprocessor_config.json",
+        "size": 385,
+        "sha256": null,
+        "blob": "3ba673a5ad7d4d13f54155ecd38b2a94a6dac8fe"
+      },
+      {
+        "name": "vocab.json",
+        "size": 6722759,
+        "sha256": null,
+        "blob": "0aa0ce0658d60ac4a5d609f4eadb0e8e43514176"
+      }
+    ],
+    "size": 5977071733
+  },
+  {
+    "id": "Qwen3.8-27B-4bit",
+    "spec": "27B · 图文",
+    "tag": "进阶",
+    "purpose": "复杂问题与多篇论文复核",
+    "vision": true,
+    "revision": "b935172e4bb5dcd0543774a34748fb92422e3027",
+    "files": [
+      {
+        "name": "README.md",
+        "size": 632,
+        "sha256": null,
+        "blob": "43eb816caadebce9a7fac44466053d32e1c0acd9"
+      },
+      {
+        "name": "chat_template.jinja",
+        "size": 8952,
+        "sha256": null,
+        "blob": "c0c686f9c38d70d179fb7b5f5aa7530bc913dda3"
+      },
+      {
+        "name": "config.json",
+        "size": 4932,
+        "sha256": null,
+        "blob": "3fb03e916f494e6745aa23df751da26f79e06470"
+      },
+      {
+        "name": "generation_config.json",
+        "size": 202,
+        "sha256": null,
+        "blob": "023756cfadf88e5bf69eefeee3e172f38c448d64"
+      },
+      {
+        "name": "model-00001-of-00003.safetensors",
+        "size": 5343268662,
+        "sha256": "6cc1508e96fb5d0865dfd5753a79f4ec60651bf3e2a82844a7e8ae9c60528c0d",
+        "blob": "f336d1709a0c72139c885f29f788a79b6e07c0a8"
+      },
+      {
+        "name": "model-00002-of-00003.safetensors",
+        "size": 5354185130,
+        "sha256": "83f2a20ca8058f486a3634a27faf99587f4cd3c156a83dee34fb99e6ac178670",
+        "blob": "8c410f2dafa9e74257bc258c48ddafde82cad9b9"
+      },
+      {
+        "name": "model-00003-of-00003.safetensors",
+        "size": 5357087557,
+        "sha256": "31b8c91ef899f79efaaa69e3d2c096f6e2ebeb2ff20e29222abbd9ebc79e560a",
+        "blob": "0ec9f213db3c2377c235745b97bee46b465cd78d"
+      },
+      {
+        "name": "model.safetensors.index.json",
+        "size": 218281,
+        "sha256": null,
+        "blob": "05a3a3a17368d54d2887783e96b3a8191e9655f0"
+      },
+      {
+        "name": "preprocessor_config.json",
+        "size": 390,
+        "sha256": null,
+        "blob": "2ea84a437d448ff71b08df68fdd949d5cc4ebb64"
+      },
+      {
+        "name": "processor_config.json",
+        "size": 991,
+        "sha256": null,
+        "blob": "4bbac788e2cf449e619d7fee64f206c793a4695e"
+      },
+      {
+        "name": "tokenizer.json",
+        "size": 12809320,
+        "sha256": "0997f410c57a1f4e53b09e4be8f4a172d90edd9564368fb0847030937229b9f3",
+        "blob": "9328ce9c41e80f6dd7bc2c66d8ae1fc93bf87440"
+      },
+      {
+        "name": "tokenizer_config.json",
+        "size": 1165,
+        "sha256": null,
+        "blob": "1d134cd298be1e3be25db393d93a1cefe80e3214"
+      },
+      {
+        "name": "video_preprocessor_config.json",
+        "size": 385,
+        "sha256": null,
+        "blob": "3ba673a5ad7d4d13f54155ecd38b2a94a6dac8fe"
+      },
+      {
+        "name": "vocab.json",
+        "size": 6722759,
+        "sha256": null,
+        "blob": "0aa0ce0658d60ac4a5d609f4eadb0e8e43514176"
+      }
+    ],
+    "size": 16074309358
+  },
+  {
+    "id": "Qwen3-Coder-30B-A3B-Instruct-4bit",
+    "spec": "30B · 代码",
+    "tag": "编程",
+    "purpose": "代码解释、生成测试与重构草案",
+    "vision": false,
+    "revision": "6e302ea604ad9ab206367e2c501d1571023e7b6d",
+    "files": [
+      {
+        "name": "README.md",
+        "size": 1017,
+        "sha256": null,
+        "blob": "909ac139f50a5cafbf72a25ad873a3833b500207"
+      },
+      {
+        "name": "added_tokens.json",
+        "size": 707,
+        "sha256": null,
+        "blob": "b54f9135e44c1e81047e8d05cb027af8bc039eed"
+      },
+      {
+        "name": "chat_template.jinja",
+        "size": 6722,
+        "sha256": null,
+        "blob": "a017a30325eed7523eeeb6ec0380b9bdc79083c0"
+      },
+      {
+        "name": "config.json",
+        "size": 10897,
+        "sha256": null,
+        "blob": "b93d7f977ca0601b7cb4f0ceb1acfc27b071a2d1"
+      },
+      {
+        "name": "generation_config.json",
+        "size": 180,
+        "sha256": null,
+        "blob": "ba3e8d9206508daab666e1aaa9dcc9c435bfa541"
+      },
+      {
+        "name": "merges.txt",
+        "size": 1671853,
+        "sha256": null,
+        "blob": "31349551d90c7606f325fe0f11bbb8bd5fa0d7c7"
+      },
+      {
+        "name": "model-00001-of-00004.safetensors",
+        "size": 5321473414,
+        "sha256": "25c6d0a62e02224605774ce2e9dc9a8c95910cde33557b938e55a368da1b5212",
+        "blob": "88ce89bf2bb463b0044e9aad0a215808a9fe402f"
+      },
+      {
+        "name": "model-00002-of-00004.safetensors",
+        "size": 5366644780,
+        "sha256": "7007ce495b063155207c3e8b4038771d0d751655274cb6b76c42b8d9c0624412",
+        "blob": "ee83fcfe5544d326ddfa06499e79538fcb6d2abc"
+      },
+      {
+        "name": "model-00003-of-00004.safetensors",
+        "size": 5276887419,
+        "sha256": "a14f5bfdd0cd72ee6e71e7f0bc72f6fcde4d78a2da7ee0665f8cf071ac7d2675",
+        "blob": "d860787a281ed615978ed893c737424f6f32eb65"
+      },
+      {
+        "name": "model-00004-of-00004.safetensors",
+        "size": 1216066381,
+        "sha256": "0ea3484a221d674b60c604ea20cb5e5418a2cfd9e61df72c0d7fb5b1622ff5b4",
+        "blob": "92eecade207b45b6a8006d29e8e7c2a8371ce9c4"
+      },
+      {
+        "name": "model.safetensors.index.json",
+        "size": 119598,
+        "sha256": null,
+        "blob": "ae751718aa10529e1d9b20462884ace56189e304"
+      },
+      {
+        "name": "special_tokens_map.json",
+        "size": 613,
+        "sha256": null,
+        "blob": "ac23c0aaa2434523c494330aeb79c58395378103"
+      },
+      {
+        "name": "tokenizer.json",
+        "size": 11422654,
+        "sha256": "aeb13307a71acd8fe81861d94ad54ab689df773318809eed3cbe794b4492dae4",
+        "blob": "cd71f61a15a522601badb3dc960d800d9cb3766c"
+      },
+      {
+        "name": "tokenizer_config.json",
+        "size": 5405,
+        "sha256": null,
+        "blob": "0574f0fc0029433f5b6be5bb3cabac20c036398f"
+      },
+      {
+        "name": "vocab.json",
+        "size": 2776833,
+        "sha256": null,
+        "blob": "4783fe10ac3adce15ac8f358ef5462739852c569"
+      }
+    ],
+    "size": 17197088473
+  },
+  {
+    "id": "Qwen3-4B-4bit",
+    "spec": "4B · 文本",
+    "tag": "轻量",
+    "purpose": "改写、摘要与短代码",
+    "vision": false,
+    "revision": "4dcb3d101c2a062e5c1d4bb173588c54ea6c4d25",
+    "files": [
+      {
+        "name": "README.md",
+        "size": 857,
+        "sha256": null,
+        "blob": "56a0296b7d72cd9b0438f99913ca38b200a22ce3"
+      },
+      {
+        "name": "added_tokens.json",
+        "size": 707,
+        "sha256": null,
+        "blob": "b54f9135e44c1e81047e8d05cb027af8bc039eed"
+      },
+      {
+        "name": "config.json",
+        "size": 937,
+        "sha256": null,
+        "blob": "032ad326a0daaaeeec00f2a585262acf5f692861"
+      },
+      {
+        "name": "merges.txt",
+        "size": 1671853,
+        "sha256": null,
+        "blob": "31349551d90c7606f325fe0f11bbb8bd5fa0d7c7"
+      },
+      {
+        "name": "model.safetensors",
+        "size": 2263022529,
+        "sha256": "e240c0bdc0ebb0681bf0da0f98d9719fd6ebe269a3633f81542c13e81345651d",
+        "blob": "bb9a9794962c1adf3234c9c4ffe113edbcdc4a34"
+      },
+      {
+        "name": "model.safetensors.index.json",
+        "size": 63924,
+        "sha256": null,
+        "blob": "07e230a328dd17a09d96ee045d49b27596656aff"
+      },
+      {
+        "name": "special_tokens_map.json",
+        "size": 613,
+        "sha256": null,
+        "blob": "ac23c0aaa2434523c494330aeb79c58395378103"
+      },
+      {
+        "name": "tokenizer.json",
+        "size": 11422654,
+        "sha256": "aeb13307a71acd8fe81861d94ad54ab689df773318809eed3cbe794b4492dae4",
+        "blob": "cd71f61a15a522601badb3dc960d800d9cb3766c"
+      },
+      {
+        "name": "tokenizer_config.json",
+        "size": 9706,
+        "sha256": null,
+        "blob": "7345216a0785dc7086e8c245b2a9d3896ce2b756"
+      },
+      {
+        "name": "vocab.json",
+        "size": 2776833,
+        "sha256": null,
+        "blob": "4783fe10ac3adce15ac8f358ef5462739852c569"
+      }
+    ],
+    "size": 2278970613
+  },
+  {
+    "id": "Qwen3.5-0.8B-4bit",
+    "spec": "0.8B · 图文",
+    "tag": "入门",
+    "purpose": "先用小模型检查图像与网络路径",
+    "vision": true,
+    "revision": "da28692b5f139cb0ec58a356b437486b7dac7462",
+    "files": [
+      {
+        "name": "README.md",
+        "size": 678,
+        "sha256": null,
+        "blob": "1d5de9efcc5248f9f4c3e443152db2a2753e59a1"
+      },
+      {
+        "name": "chat_template.jinja",
+        "size": 7755,
+        "sha256": null,
+        "blob": "0ef09f214eaa6d9bca297988afc1454b5827b2c7"
+      },
+      {
+        "name": "config.json",
+        "size": 3112,
+        "sha256": null,
+        "blob": "f2a232ff3224989be3b1a4db407475dbef3247f6"
+      },
+      {
+        "name": "model.safetensors",
+        "size": 625229487,
+        "sha256": "f5a0d9dd3efa73510542a8023d610ff26be2b4b020d181cfc4bedaa1fcc5dd9e",
+        "blob": "60d8da0102a64e864cc8e12f671077c218dbf839"
+      },
+      {
+        "name": "model.safetensors.index.json",
+        "size": 71473,
+        "sha256": null,
+        "blob": "e9a7b6207ef38295c02bbdb5e5e98a27161a4a51"
+      },
+      {
+        "name": "preprocessor_config.json",
+        "size": 390,
+        "sha256": null,
+        "blob": "2ea84a437d448ff71b08df68fdd949d5cc4ebb64"
+      },
+      {
+        "name": "processor_config.json",
+        "size": 1300,
+        "sha256": null,
+        "blob": "7ad6acdf4203f22b7b990e36ccc3a1fe38563d5e"
+      },
+      {
+        "name": "tokenizer.json",
+        "size": 19989343,
+        "sha256": "87a7830d63fcf43bf241c3c5242e96e62dd3fdc29224ca26fed8ea333db72de4",
+        "blob": "67741b04f23bfdb46501f748ce27865ec82eccfb"
+      },
+      {
+        "name": "tokenizer_config.json",
+        "size": 1139,
+        "sha256": null,
+        "blob": "a068e2468cff426a9b105006e74e044030a6faf4"
+      },
+      {
+        "name": "video_preprocessor_config.json",
+        "size": 385,
+        "sha256": null,
+        "blob": "3ba673a5ad7d4d13f54155ecd38b2a94a6dac8fe"
+      },
+      {
+        "name": "vocab.json",
+        "size": 6722759,
+        "sha256": null,
+        "blob": "0aa0ce0658d60ac4a5d609f4eadb0e8e43514176"
+      }
+    ],
+    "size": 652027821
+  },
+  {
+    "id": "Qwen3-0.6B-4bit",
+    "spec": "0.6B · 文本",
+    "tag": "测试",
+    "purpose": "验证安装、传输与流式输出",
+    "vision": false,
+    "revision": "73e3e38d981303bc594367cd910ea6eb48349da8",
+    "files": [
+      {
+        "name": "README.md",
+        "size": 873,
+        "sha256": null,
+        "blob": "347f24b0faf9b91a5f37326cf2c4595522521ec5"
+      },
+      {
+        "name": "added_tokens.json",
+        "size": 707,
+        "sha256": null,
+        "blob": "b54f9135e44c1e81047e8d05cb027af8bc039eed"
+      },
+      {
+        "name": "config.json",
+        "size": 937,
+        "sha256": null,
+        "blob": "6c974b02334f2f5f68de4cb2796ee4fe80bfc712"
+      },
+      {
+        "name": "merges.txt",
+        "size": 1671853,
+        "sha256": null,
+        "blob": "31349551d90c7606f325fe0f11bbb8bd5fa0d7c7"
+      },
+      {
+        "name": "model.safetensors",
+        "size": 335450584,
+        "sha256": "392e8d466d56100ada00eb82031fb854297fc9e389b7d303eba3af114e87bce2",
+        "blob": "853e66d7cf97b5aaa9a582ddc6f65f2244d483e1"
+      },
+      {
+        "name": "model.safetensors.index.json",
+        "size": 49731,
+        "sha256": null,
+        "blob": "e743a6a7d2ba4fd21b2256d739117cbf31345297"
+      },
+      {
+        "name": "special_tokens_map.json",
+        "size": 613,
+        "sha256": null,
+        "blob": "ac23c0aaa2434523c494330aeb79c58395378103"
+      },
+      {
+        "name": "tokenizer.json",
+        "size": 11422654,
+        "sha256": "aeb13307a71acd8fe81861d94ad54ab689df773318809eed3cbe794b4492dae4",
+        "blob": "cd71f61a15a522601badb3dc960d800d9cb3766c"
+      },
+      {
+        "name": "tokenizer_config.json",
+        "size": 9706,
+        "sha256": null,
+        "blob": "7345216a0785dc7086e8c245b2a9d3896ce2b756"
+      },
+      {
+        "name": "vocab.json",
+        "size": 2776833,
+        "sha256": null,
+        "blob": "4783fe10ac3adce15ac8f358ef5462739852c569"
+      }
+    ],
+    "size": 351384491
+  }
+]
