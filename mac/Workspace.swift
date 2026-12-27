@@ -132,7 +132,11 @@ struct Workspace: View {
             c.clearChat()
           }
         }.disabled(c.generating)
-      case .settings: Text("Orbital MLX  ·  1.0.0").desc()
+      case .settings:
+        Text(
+          "Orbital MLX  ·  "
+            + (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "")
+        ).desc()
       }
     }.padding(.horizontal, 28).padding(.top, 29).padding(.bottom, 19)
   }
@@ -169,7 +173,8 @@ struct Sidebar: View {
           Text(h.chip).font(.system(size: 13, weight: .semibold)).fitOne()
           Spacer()
         }
-        Text("本机  ·  \(Int(h.ram/1_073_741_824)) GB  ·  \(h.cpu) 核 CPU").font(.system(size: 11))
+        Text("本机  ·  \(Int(h.ram/1_073_741_824)) GB" + (h.cpu > 0 ? "  ·  \(h.cpu) 核 CPU" : ""))
+          .font(.system(size: 11))
           .foregroundStyle(Color.slate)
         ZStack {
           MiniChart(data: c.meter, color: .cobalt)
@@ -197,7 +202,9 @@ struct Sidebar: View {
       if p == .access { c.send("state") }
     } label: {
       HStack(spacing: 11) {
-        Image(systemName: p.icon).font(.system(size: 15, weight: .medium)).frame(width: 20)
+        Image(systemName: p == .home ? deviceSymbol(h.device.name) : p.icon).font(
+          .system(size: 15, weight: .medium)
+        ).frame(width: 20)
         Text(p.rawValue).font(.system(size: 13.5, weight: sel ? .semibold : .medium))
         Spacer(minLength: 0)
         if p == .models {
@@ -222,18 +229,22 @@ struct HomePage: View {
   var s: Snapshot, h: Metrics
   var body: some View {
     VStack(spacing: 16) {
-      hero
+      hero.sheet(isPresented: $c.showDetails) {
+        DeviceDetail(h: c.metrics ?? h, s: c.snap ?? s).environmentObject(c)
+      }
       HStack(spacing: 12) {
         StatTile(
           label: "统一内存", value: gib(h.used), caption: "系统共 \(Int(h.ram/1_073_741_824)) GiB",
           icon: "memorychip", color: .cobalt, fill: h.used / h.ram)
         StatTile(
-          label: "MLX 分配", value: gb(h.activeBytes), caption: "权重预算 " + gb(h.budget, digits: 0),
+          label: "MLX 分配", value: gib(h.activeBytes), caption: "权重预算 " + gib(h.budget),
           icon: "cpu", color: .teal, fill: h.activeBytes / h.budget)
         StatTile(
-          label: "模型盘可用", value: gb(h.free, digits: 0),
-          caption: h.free < 8e9 ? "下载前请检查空间" : "按当前下载目录统计", icon: "internaldrive",
-          color: h.free < 8e9 ? .peach : .cobalt)
+          label: "模型盘可用", value: h.diskTotal == nil ? "未挂载" : gb(h.free, digits: 0),
+          caption: h.diskTotal.map { "卷容量 " + gb($0, digits: 0) } ?? "请连接外置盘",
+          icon: "internaldrive",
+          color: h.free < (h.diskReserve ?? 1) ? .peach : .cobalt,
+          fill: h.diskTotal.flatMap { $0 > 0 ? h.free / $0 : nil })
         StatTile(
           label: "推理队列", value: "\(s.active.count) / 4",
           caption: h.queue > 0 ? "\(h.queue) 个等待中" : "单任务推理 · 最多等候 3 个", icon: "rectangle.stack",
@@ -302,34 +313,39 @@ struct HomePage: View {
   var hero: some View {
     ZStack(alignment: .leading) {
       LinearGradient(
-        colors: [Color(hex: 0x0D203E), Color(hex: 0x143474), Color(hex: 0x2355CA)],
+        colors: [Color(hex: 0x091B39), Color(hex: 0x103577), Color(hex: 0x1965DA)],
         startPoint: .bottomLeading, endPoint: .topTrailing)
       GeometryReader { g in
-        let w = min(400, g.size.width * 0.46)
-        StudioArt().frame(width: w, height: 205).frame(maxWidth: .infinity, alignment: .trailing)
-          .padding(.trailing, 7)
+        let w = min(415, g.size.width * 0.475)
+        DeviceArt(name: h.device.name).frame(width: w, height: 212).frame(
+          maxWidth: .infinity, alignment: .trailing)
       }
-      VStack(alignment: .leading, spacing: 12) {
+      VStack(alignment: .leading, spacing: 11) {
         HStack(spacing: 7) {
-          Image(systemName: "atom").font(.system(size: 13))
-          Text("MAC STUDIO    /    M5 MAX  预设").font(.system(size: 10.5, weight: .semibold))
-            .tracking(1)
-        }.foregroundStyle(Color(hex: 0xA4D7FF))
-        Text("私人 AI 工作站").font(.system(size: 30, weight: .bold)).foregroundStyle(.white)
-        Text("64 GB 统一内存    ·    512 GB SSD    ·    40 核 GPU").font(
-          .system(size: 13.5, weight: .medium)
-        ).foregroundStyle(Color(hex: 0xD4E7FF))
+          Image(systemName: deviceSymbol(h.device.name)).font(.system(size: 13, weight: .medium))
+          Text("本机   /   macOS " + h.platform).font(.system(size: 11.5, weight: .medium)).tracking(
+            0.55)
+        }.foregroundStyle(Color(hex: 0xA8DAFF))
+        Text(h.device.name).font(.system(size: 32, weight: .bold, design: .rounded))
+          .foregroundStyle(.white).fitOne()
         HStack(spacing: 8) {
-          Circle().fill(s.started ? Color(hex: 0x56E3BE) : Color(hex: 0x98AECC)).frame(
-            width: 6, height: 6)
-          Text(
-            "当前设备   " + h.chip + "  /  \(Int(h.ram/1_073_741_824)) GB"
-              + (c.gpuCores.map { "  /  \($0) 核 GPU" } ?? "")
-          ).font(.system(size: 11.7, weight: .medium))
-        }.foregroundStyle(.white).padding(.horizontal, 12).frame(height: 29).background(
-          .white.opacity(0.105), in: Capsule()
-        ).padding(.top, 4)
-      }.padding(.leading, 27)
-    }.frame(height: 201).clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+          Text(h.chip).fontWeight(.semibold)
+          Text("·")
+          Text("\(Int(h.ram/1_073_741_824)) GB 统一内存")
+        }.font(.system(size: 15)).foregroundStyle(.white)
+        Text(h.device.coreInfo(gpu: c.gpuCores)).font(.system(size: 12.6, weight: .medium))
+          .foregroundStyle(Color(hex: 0xC6DBFF)).fitOne()
+        Button {
+          c.showDetails = true
+        } label: {
+          HStack(spacing: 6) {
+            Text("设备详情")
+            Image(systemName: "chevron.right").font(.system(size: 9.5, weight: .bold))
+          }
+          .font(.system(size: 12, weight: .medium)).foregroundStyle(.white).padding(.horizontal, 13)
+          .frame(height: 30).background(.white.opacity(0.14), in: Capsule())
+        }.buttonStyle(.plain).padding(.top, 3)
+      }.padding(.leading, 27).frame(maxWidth: 395, alignment: .leading)
+    }.frame(height: 212).clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
   }
 }

@@ -48,7 +48,28 @@
         precondition(doc.content.contains("[PDF 第 1 页]") && doc.content.contains("Studio"))
         log("PASS native PDFKit input")
       }
+      let hw = ctl.snap!.metrics.device
+      log(
+        "HARDWARE " + hw.name + " / " + hw.chip + " / GPU " + String(hw.gpu ?? 0) + " / Metal "
+          + String(Int(hw.metalLimit ?? 0)))
+      precondition(!hw.name.isEmpty && hw.ram > 0)
+      ctl.send("detect")
+      await wait { ctl.busy.isEmpty }
       await capture(.home, "01-first")
+      ctl.showDetails = true
+      await delay(750)
+      if let v = window.attachedSheet?.contentView {
+        v.layoutSubtreeIfNeeded()
+        v.displayIfNeeded()
+        if let bmp = v.bitmapImageRepForCachingDisplay(in: v.bounds) {
+          v.cacheDisplay(in: v.bounds, to: bmp)
+          try? bmp.representation(using: .png, properties: [:])?.write(
+            to: root.appendingPathComponent("device.png"))
+          log("PASS hardware sheet")
+        }
+      }
+      ctl.showDetails = false
+      await delay(450)
       await capture(.models, "02-library")
       let target = env["ORBITAL_MODEL"]!
       ctl.send("register", ["path": target])
@@ -58,7 +79,8 @@
       await wait { ctl.snap?.started == true }
       let model = ctl.snap!.models[0].id
       ctl.send("share", ["model": model, "enabled": true])
-      ctl.send("newKey", ["label": "MacBook Air"])
+      ctl.send("hardwareSharing", ["enabled": true])
+      ctl.send("newKey", ["label": "回环测试"])
       await wait { ctl.issued != nil }
       let ephemeral = ctl.issued!.key
       ctl.issued = nil
@@ -76,12 +98,14 @@
       ctl.peerKey = ephemeral
       ctl.connect()
       await wait { ctl.snap?.connected == true }
+      precondition(ctl.snap!.peerDevice?.name == hw.name)
       ctl.send("bridge", ["port": 24653])
       await wait { ctl.snap?.bridgeURL.isEmpty == false }
       await capture(.remote, "04-paired")
       ctl.chatFrom(.air, select: model)
+      ctl.toast = ""
       await capture(.chat, "05-chat")
-      ctl.draft = "请用中文简短解释为什么一升等于一千毫升。"
+      ctl.draft = "请用中文简短说明 0.025 mol/L 如何换算成 mmol/L，保留单位并写出计算过程。"
       if let image = env["ORBITAL_IMAGE"] {
         let pic = try! FileInput.load(URL(fileURLWithPath: image))
         ctl.attachment = pic
@@ -98,6 +122,7 @@
         await wait { ctl.snap?.benchmark != nil }
         log("PASS integrated benchmark " + String(ctl.snap!.benchmark!.tps))
       }
+      ctl.toast = ""
       await capture(.home, "07-dashboard")
       await capture(.events, "08-usage")
       await capture(.settings, "09-settings")
@@ -106,6 +131,10 @@
       ctl.peerURL = ""
       ctl.peerPin = ""
       await capture(.remote, "10-remote")
+      if env["ORBITAL_COMPACT"] == nil {
+        window.setContentSize(NSSize(width: 1000, height: 675))
+        await capture(.home, "14-compact")
+      }
       if env["ORBITAL_COMPACT"] != nil { await capture(.models, "13-small-library") }
       ctl.send("revoke", ["kid": ctl.snap!.keys[0].id])
       await wait { ctl.snap?.exposed == false }

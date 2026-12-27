@@ -37,8 +37,8 @@ struct ChatPage: View {
       Image(systemName: c.role == .studio ? "cpu" : "link").font(.system(size: 38)).foregroundStyle(
         Color.cobalt)
       if c.role == .air {
-        Text(s.connected ? "还没有可用的共享模型" : "先连接 Studio").font(.title3).bold()
-        Text("远程对话的文字和附件会传给已配对的 Studio。").desc()
+        Text(s.connected ? "还没有可用的共享模型" : "先连接主机").font(.title3).bold()
+        Text("远程对话的文字和附件会传给已配对的主机。").desc()
         Action("连接设置", "laptopcomputer", primary: true) { c.page = .remote }
       } else if s.models.isEmpty {
         Text("还没有选择模型").font(.title3).bold()
@@ -57,7 +57,7 @@ struct ChatPage: View {
       Image(nsImage: NSApplication.shared.applicationIconImage).resizable().frame(
         width: 78, height: 78)
       VStack(spacing: 8) {
-        Text(c.role == .air ? "由你的 Studio 回答" : "从一个具体问题开始").font(
+        Text(c.role == .air ? "由远程主机回答" : "从一个具体问题开始").font(
           .system(size: 23, weight: .semibold))
         Text("回答由所选 MLX 模型生成。这里不会自动联网搜索或执行代码。").desc()
       }
@@ -161,7 +161,7 @@ struct ChatPage: View {
       }
       ZStack(alignment: .topLeading) {
         if c.draft.isEmpty {
-          Text(c.role == .air ? "输入问题，发送给已配对的 Studio…" : "输入问题，或添加论文与图片…").foregroundStyle(
+          Text(c.role == .air ? "输入问题，发送给已配对的主机…" : "输入问题，或添加论文与图片…").foregroundStyle(
             Color.muted
           ).padding(.leading, 5).padding(.top, 1)
         }
@@ -181,7 +181,7 @@ struct ChatPage: View {
           ForEach([0.0, 0.3, 0.7, 1.0], id: \.self) { n in Text(decimal(n)).tag(n) }
         }.frame(width: 103).controlSize(.small)
         Spacer(minLength: 1)
-        Text(c.role == .air ? "发送到 Studio" : "本机处理").desc()
+        Text(c.role == .air ? "发送到主机" : "本机处理").desc()
         if c.generating {
           Action("停止", "stop.fill", red: true, compact: true) { c.send("cancelChat") }
         } else {
@@ -196,18 +196,19 @@ struct ChatPage: View {
 struct SettingsPage: View {
   @EnvironmentObject var c: Controller
   let s: Snapshot, h: Metrics
-  @LocalState var context = 16384
+  @LocalState var context = 0
   @LocalState var ttl = 15
   @LocalState var rpm = 30
   var body: some View {
     VStack(alignment: .leading, spacing: 16) {
       VStack(alignment: .leading, spacing: 15) {
-        Heading("模型与资源", "目标机按单模型驻留设计。窗口是输入和输出合计的 token 上限。")
+        Heading("模型与资源", "窗口包含输入和输出。自动模式按本机统一内存计算上限，单个模型的窗口可能更小。")
         HStack {
           Picker("上下文上限", selection: $context) {
+            Text("自动 · \(s.recommended / 1024)K").tag(0)
             ForEach([4096, 8192, 16384, 32768, 65536], id: \.self) { n in Text("\(n/1024)K").tag(n)
             }
-          }.frame(width: 165)
+          }.frame(width: 188)
           Spacer()
           Picker("空闲卸载", selection: $ttl) {
             ForEach([0, 1, 5, 15, 30, 60], id: \.self) { n in Text(n == 0 ? "常驻" : "\(n) 分钟").tag(n)
@@ -217,14 +218,16 @@ struct SettingsPage: View {
           Stepper("每把密钥每分钟 \(rpm) 次", value: $rpm, in: 1...120)
         }
         HStack {
-          Button("恢复 Studio 预设") {
-            context = 16384
-            ttl = 15
-            rpm = 30
-          }.buttonStyle(.link)
+          Text(context == 0 ? "按本机内存自动调整" : "手动上限 · 可改为自动").desc()
           Spacer()
           Action("应用设置", "checkmark", primary: true) {
-            c.send("settings", ["context": context, "ttl": ttl, "rpm": rpm]) {
+            c.send(
+              "settings",
+              [
+                "context": context == 0 ? s.recommended : context, "automatic": context == 0,
+                "ttl": ttl, "rpm": rpm,
+              ]
+            ) {
               c.notify("已保存，从下一次请求开始生效。")
             }
           }
@@ -257,7 +260,7 @@ struct SettingsPage: View {
         }
       }.paper()
     }.onAppear {
-      context = s.context
+      context = s.automatic ? 0 : s.context
       ttl = s.ttl
       rpm = s.rpm
     }

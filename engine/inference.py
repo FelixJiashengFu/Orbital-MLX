@@ -10,7 +10,8 @@ import re
 import time
 
 import psutil
-from library import GIB, Problem, identify
+from library import Problem, identify
+from machine import GIB, memory_budget
 
 MAX_BODY = 10 * 1024 * 1024
 MAX_IMAGES = 2
@@ -163,7 +164,7 @@ class Engine:
         self.stage = "idle"
         self.last = time.monotonic()
         self.ram = psutil.virtual_memory().total
-        self.cap = min(int(self.ram * 0.72), self.ram - 4 * GIB)
+        self.cap = memory_budget(self.ram)
         self.mx = None
 
     def unload(self):

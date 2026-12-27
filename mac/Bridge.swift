@@ -1,4 +1,5 @@
 import Foundation
+import Metal
 
 /// Separate read/write queues keep the UI responsive when sending multi-megabyte images.
 final class Bridge {
@@ -21,7 +22,10 @@ final class Bridge {
     proc.executableURL = exe
     proc.arguments = ["-I", "-B", "-u", main.path, folder.path]
     proc.currentDirectoryURL = folder
+    let metal = MTLCreateSystemDefaultDevice()?.recommendedMaxWorkingSetSize ?? 0
+    let cores = DeviceSensors.readGPU().1 ?? 0
     proc.environment = [
+      "ORBITAL_METAL_BUDGET": String(metal), "ORBITAL_GPU_CORES": String(cores),
       "HOME": NSHomeDirectory(), "PATH": "/usr/bin:/bin:/usr/sbin:/sbin",
       "TMPDIR": NSTemporaryDirectory(), "LANG": "en_US.UTF-8", "LC_CTYPE": "UTF-8",
     ]

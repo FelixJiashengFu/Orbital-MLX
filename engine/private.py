@@ -22,6 +22,7 @@ from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import ec
 from cryptography.x509.oid import NameOID
 from library import Problem
+from machine import recommended_context
 from yarl import URL
 
 
@@ -73,7 +74,9 @@ class Vault:
         self.data = dict(
             models=[],
             keys=[],
-            context=16384,
+            context=recommended_context(psutil.virtual_memory().total),
+            automatic=True,
+            shareHardware=False,
             ttl=15,
             rpm=30,
             stats=[],
@@ -82,6 +85,11 @@ class Vault:
         if self.state.exists():
             loaded = json.loads(self.state.read_text())
             self.data.update(loaded)
+            # 1.0 never tracked automatic/manual. Preserve any stored window verbatim.
+            if "automatic" not in loaded and "context" in loaded:
+                self.data["automatic"] = False
+            if self.data.get("automatic"):
+                self.data["context"] = recommended_context(psutil.virtual_memory().total)
         self.local = "app-" + secrets.token_urlsafe(36)
         self.attempts = {}
         self.last_used = {}
@@ -144,7 +152,7 @@ class Vault:
             if hmac.compare_digest(hashed, row["hash"]):
                 self.last_used[row["id"]] = int(time.time())
                 return row["id"]
-        raise Problem("密钥缺失、已撤销或与 Studio 不匹配。", 401, "invalid_api_key")
+        raise Problem("密钥缺失、已撤销或与主机不匹配。", 401, "invalid_api_key")
 
     def rate_limit(self, kid):
         if kid == "local":
@@ -199,7 +207,7 @@ class Vault:
             )
         cert = x509.load_pem_x509_certificate(self.identity.read_bytes())
         if cert.not_valid_after_utc < datetime.now(timezone.utc):
-            raise Problem("设备证书已过期。停止直连后重新生成，并在 Air 上重新配对。")
+            raise Problem("设备证书已过期。停止直连后重新生成，并在客户端重新配对。")
         return cert.fingerprint(hashes.SHA256()).hex()
 
     def context_for_server(self):
@@ -237,17 +245,17 @@ def pair_address(address, pin):
             raise ValueError()
         fingerprint = re.sub(r"[\s:]", "", pin)
         if not re.fullmatch("[a-fA-F0-9]{64}", fingerprint):
-            raise Problem("请从 Studio 复制完整的 SHA-256 证书指纹。")
+            raise Problem("请从主机复制完整的 SHA-256 证书指纹。")
         return str(endpoint.with_path("/v1")), PinnedCertificate(bytes.fromhex(fingerprint))
     except (ValueError, TypeError, AttributeError) as exc:
-        raise Problem("请填写 Studio 的 HTTPS 地址，例如 https://192.168.1.8:18443/v1。") from exc
+        raise Problem("请填写 主机的 HTTPS 地址，例如 https://192.168.1.8:18443/v1。") from exc
 
 
 def remote_error(exc):
     if isinstance(exc, Problem):
         return exc
     if isinstance(exc, aiohttp.ServerFingerprintMismatch):
-        return Problem("证书指纹与 Studio 不符，连接已阻止。请当面核对指纹。", 502, "pin_mismatch")
+        return Problem("证书指纹与主机不符，连接已阻止。请当面核对指纹。", 502, "pin_mismatch")
     if isinstance(exc, TimeoutError):
-        return Problem("连接超时，请检查 Studio 是否唤醒、直连地址和网络可达性。", 504, "timeout")
+        return Problem("连接超时，请检查主机是否唤醒、直连地址和网络可达性。", 504, "timeout")
     return Problem("暂时无法连到服务，请检查监听地址、端口和两端网络。", 502, "connection_failed")

@@ -204,6 +204,33 @@ class Lifecycle(unittest.IsolatedAsyncioTestCase):
         await self.st.start(24617)
         self.assertEqual(await self.ask("ok"), 200)
 
+    async def test_hardware_summary_requires_opt_in(self):
+        self.st.device = dict(
+            name="MacBook Air",
+            chip="Apple M2",
+            ram=16 << 30,
+            gpu=8,
+            cpu=8,
+            code="hidden",
+            systemTotal=1234,
+        )
+        await self.st.publish("127.0.0.1", 24618)
+        peer = Air()
+        try:
+            await peer.connect(self.st.remote_url, self.st.pin, self.raw)
+            self.assertIsNone(peer.device)
+            self.v.data["shareHardware"] = True
+            await peer.refresh()
+            self.assertEqual(peer.device["name"], "MacBook Air")
+            self.assertEqual(set(peer.device), {"name", "chip", "ram", "cpu", "gpu"})
+            async with self.session.get(self.st.remote_url + "/models", ssl=peer.pin) as resp:
+                self.assertNotIn("orbital_device", await resp.json())
+            self.v.data["shareHardware"] = False
+            await peer.refresh()
+            self.assertIsNone(peer.device)
+        finally:
+            await peer.disconnect()
+
     async def test_pair_lifecycle(self):
         await self.st.publish("127.0.0.1", 24618)
         a = Air()

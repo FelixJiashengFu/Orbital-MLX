@@ -11,10 +11,10 @@ import urllib.request
 from pathlib import Path
 
 import certifi
+from machine import disk_reserve
 
 CAT = json.loads(Path(__file__).with_name("catalog.json").read_text(encoding="utf8"))
 REPOS = {r["id"]: r for r in CAT}
-GIB = 1024**3
 
 
 class Problem(Exception):
@@ -86,6 +86,26 @@ def check_file(f, item):
     return sha.hexdigest() == item["blob"]
 
 
+def remaining(row, root):
+    # The installer checks integrity on resume, even for an existing full-size partial.
+    partial = Path(root) / (".orbital-" + row["revision"] + ".part")
+    try:
+        if partial.is_symlink() or not partial.is_dir():
+            return row["size"]
+        here = sum(
+            min((partial / i["name"]).stat().st_size, i["size"])
+            for i in row["files"]
+            if (partial / i["name"]).is_file() and not (partial / i["name"]).is_symlink()
+        )
+    except OSError:
+        return row["size"]
+    return max(0, row["size"] - here)
+
+
+def remaining_by_model(root):
+    return {row["id"]: remaining(row, root) for row in CAT}
+
+
 def fetch(name, root, cancel, progress, reserve=None):
     if name not in REPOS:
         raise Problem("只能下载应用目录内的已校验模型。")
@@ -102,12 +122,8 @@ def fetch(name, root, cancel, progress, reserve=None):
         raise Problem("下载缓存目录无效。")
     partial.mkdir(mode=0o700, exist_ok=True)
     if reserve is None:
-        reserve = min(30 * GIB, max(3 * GIB, int(shutil.disk_usage(root).total * 0.04)))
-    here = sum(
-        min((partial / i["name"]).stat().st_size, i["size"])
-        for i in row["files"]
-        if (partial / i["name"]).is_file()
-    )
+        reserve = disk_reserve(shutil.disk_usage(root).total)
+    here = max(0, row["size"] - remaining(row, root))
     if shutil.disk_usage(root).free < row["size"] - here + reserve:
         raise Problem(
             f"空间不足。需下载 {(row['size'] - here) / 1e9:.1f} GB 并为此盘保留 {reserve / 1e9:.1f} GB。"
@@ -140,7 +156,7 @@ def fetch(name, root, cancel, progress, reserve=None):
             offset = file.stat().st_size if file.is_file() else 0
             if offset >= entry["size"]:
                 offset = 0
-            h = {"User-Agent": "OrbitalMLX/1.0", "Accept-Encoding": "identity"}
+            h = {"User-Agent": "OrbitalMLX/1.1", "Accept-Encoding": "identity"}
             if offset:
                 h["Range"] = f"bytes={offset}-"
             try:

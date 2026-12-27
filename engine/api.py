@@ -14,6 +14,7 @@ from contextlib import suppress
 import aiohttp
 from aiohttp import web
 from inference import MAX_BODY, Aborted, Engine, validate
+from machine import summary
 from private import (
     Problem,
     hostport,
@@ -130,6 +131,7 @@ class Studio:
         self.v = vault
         self.notify = notify
         self.engine = Engine()
+        self.device = None
         self.executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix="MLX")
         self.lock = asyncio.Lock()
         self.live = {}
@@ -160,7 +162,7 @@ class Studio:
         if not self.local:
             raise Problem("请先启动本机服务。")
         if not self.v.keys():
-            raise Problem("先为 Air 创建一把专用密钥。")
+            raise Problem("先为客户端创建一把专用密钥。")
         if not self.select("remote"):
             raise Problem("请先在模型库中允许至少一个模型通过 API 调用。")
         if ip not in [i["ip"] for i in interfaces()] + ["127.0.0.1", "::1"]:
@@ -251,10 +253,18 @@ class Studio:
                 if not match:
                     raise Problem("找不到该模型。", 404, "model_not_found")
                 return web.json_response(match)
-            return web.json_response(dict(object="list", data=meta))
+            payload = dict(object="list", data=meta)
+            if (
+                not local
+                and self.v.data.get("shareHardware") is True
+                and req.headers.get("X-Orbital-Hardware") == "summary"
+                and self.device
+            ):
+                payload["orbital_device"] = summary(self.device)
+            return web.json_response(payload)
         bench = kid == "local" and req.headers.get("X-Orbital-Benchmark") == "1"
         if self.benchmarking and not bench:
-            raise Problem("Studio 正在测速，请稍后再试。", 429, "benchmark_running")
+            raise Problem("主机正在测速，请稍后再试。", 429, "benchmark_running")
         self.v.rate_limit(kid)
         q = validate(await parse_body(req), models, self.v.data["context"])
         if len(self.live) >= 4:
@@ -429,6 +439,7 @@ class Air:
         self.bridge = None
         self.local_url = ""
         self.models = []
+        self.device = None
         self.linked = False
         self.active = set()
 
@@ -440,7 +451,7 @@ class Air:
             or not (12 <= len(raw) <= 128)
             or not raw.isprintable()
         ):
-            raise Problem("请粘贴 Studio 为这台设备签发的密钥。")
+            raise Problem("请粘贴 主机为这台设备签发的密钥。")
         url, fp = pair_address(base, pin)
         try:
             async with aiohttp.ClientSession(
@@ -448,13 +459,13 @@ class Air:
             ) as s:
                 async with s.get(
                     url + "/models",
-                    headers={"Authorization": "Bearer " + raw},
+                    headers={"Authorization": "Bearer " + raw, "X-Orbital-Hardware": "summary"},
                     ssl=fp,
                     allow_redirects=False,
                 ) as r:
                     if r.status == 401:
                         raise Problem(
-                            "Studio 拒绝了密钥，请检查密钥或撤销记录。",
+                            "主机拒绝了密钥，请检查密钥或撤销记录。",
                             401,
                             "invalid_api_key",
                         )
@@ -476,11 +487,12 @@ class Air:
         self.pin = fp
         self.raw = raw
         self.models = models
+        self.device = summary(doc.get("orbital_device"))
         self.linked = True
 
     async def refresh(self):
         if not self.linked:
-            raise Problem("先连接 Studio。")
+            raise Problem("先连接远程主机。")
         try:
             await self.connect(self.url, self.pin.fingerprint.hex(), self.raw, refresh=True)
         except Exception:
@@ -489,9 +501,9 @@ class Air:
 
     async def start_bridge(self, port):
         if not self.linked:
-            raise Problem("请先连接 Studio。")
+            raise Problem("请先连接远程主机。")
         if self.bridge:
-            raise Problem("Air 本机端口已经开启。")
+            raise Problem("客户端本机端口已经开启。")
         self.bridge = await listen(self.relay, "127.0.0.1", port)
         self.local_url = f"http://127.0.0.1:{port}/v1"
 
@@ -507,6 +519,7 @@ class Air:
         self.url = ""
         self.pin = None
         self.models = []
+        self.device = None
         for t in tuple(self.active):
             t.cancel()
         await self.stop_bridge()
@@ -514,7 +527,7 @@ class Air:
     async def relay(self, req):
         incoming = secret(req)
         if not self.linked or not incoming.isascii() or not hmac.compare_digest(incoming, self.raw):
-            raise Problem("需要有效的 Studio 密钥。", 401, "invalid_api_key")
+            raise Problem("需要有效的主机密钥。", 401, "invalid_api_key")
         path = req.path
         if path not in ("/v1/chat/completions", "/v1/models") and not re.fullmatch(
             r"/v1/models/[a-zA-Z0-9._-]+", path

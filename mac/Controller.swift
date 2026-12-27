@@ -3,6 +3,7 @@ import SwiftUI
 import UniformTypeIdentifiers
 
 final class Controller: ObservableObject {
+  @Published var showDetails = false
   @Published var snap: Snapshot?
   @Published var metrics: Metrics?
   @Published var meter: [Double] = []
@@ -221,7 +222,7 @@ final class Controller: ObservableObject {
     if let done { callbacks[id] = done }
     if [
       "load", "stop", "unload", "connect", "start", "publish", "bridge", "disconnect", "unpublish",
-      "refreshPeer",
+      "refreshPeer", "detect",
     ].contains(op) {
       busy = op
     }
@@ -241,7 +242,7 @@ final class Controller: ObservableObject {
     }
     if snap?.exposed == true || !(snap?.active.isEmpty ?? true) {
       confirm = Confirmation(
-        title: "停止 Studio 服务？", detail: "将断开直连并结束当前推理。权重文件不会改变。", action: "停止服务", destructive: true,
+        title: "停止主机服务？", detail: "将断开直连并结束当前推理。权重文件不会改变。", action: "停止服务", destructive: true,
         handler: stopAction)
     } else {
       stopAction()
@@ -340,7 +341,7 @@ final class Controller: ObservableObject {
   func exportPair() {
     guard let s = snap, s.exposed else { return }
     let file = NSSavePanel()
-    file.nameFieldStringValue = "Orbital-Studio.json"
+    file.nameFieldStringValue = "Orbital-Pair.json"
     file.allowedContentTypes = [.json]
     if file.runModal() == .OK, let url = file.url {
       do {
@@ -359,7 +360,7 @@ final class Controller: ObservableObject {
         let info = try? JSONDecoder().decode(PairData.self, from: data),
         info.format == "orbital-pair-1"
       else {
-        return error("请选择由 Studio 导出的配对文件。")
+        return error("请选择由主机导出的配对文件。")
       }
       peerKey = ""
       peerURL = info.url

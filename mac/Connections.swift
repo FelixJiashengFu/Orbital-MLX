@@ -13,7 +13,7 @@ struct KeySheet: View {
       }
       Text(item.key).mono(13).padding(15).frame(maxWidth: .infinity, alignment: .leading)
         .background(Color.bg, in: RoundedRectangle(cornerRadius: 10))
-      Strip("完整密钥仅显示这一次。请用可信方式单独交给 Air，勿放入聊天记录、网址或配对文件。遗失时可撤销重建。", "lock.shield", .peach)
+      Strip("完整密钥仅显示这一次。请用可信方式单独交给客户端，勿放入聊天记录、网址或配对文件。遗失时可撤销重建。", "lock.shield", .peach)
       HStack {
         Spacer()
         Action("关闭") { c.issued = nil }
@@ -29,7 +29,7 @@ struct KeySheet: View {
 struct AccessPage: View {
   @EnvironmentObject var c: Controller
   let s: Snapshot
-  @LocalState private var label = "MacBook Air"
+  @LocalState private var label = ""
   var body: some View {
     VStack(alignment: .leading, spacing: 16) {
       VStack(alignment: .leading, spacing: 13) {
@@ -39,7 +39,7 @@ struct AccessPage: View {
           StatusPill("\(s.shared.count) 个已共享模型", s.shared.isEmpty ? .peach : .teal)
         }
         HStack {
-          TextField("设备名称", text: $label).field()
+          TextField("输入设备标签，如书房电脑", text: $label).field()
           Action("生成 API Key", "key.fill", primary: true) { c.send("newKey", ["label": label]) }
             .disabled(label.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
         }
@@ -62,10 +62,22 @@ struct AccessPage: View {
         if s.started { CopyRow("本机地址", s.localURL) }
       }.paper()
       VStack(alignment: .leading, spacing: 15) {
-        SectionTitle("Studio 加密直连") {
+        SectionTitle("加密直连") {
           if s.exposed {
             Action("关闭直连", "stop.fill", red: true, compact: true) { c.send("unpublish") }
           }
+        }
+        HStack {
+          VStack(alignment: .leading, spacing: 4) {
+            Text("向已配对设备显示硬件摘要").fontWeight(.medium)
+            Text("仅共享机型、芯片、内存和核数。更改后，客户端需刷新。").desc()
+          }
+          Spacer()
+          Toggle(
+            "共享硬件摘要",
+            isOn: Binding(
+              get: { s.shareHardware }, set: { c.send("hardwareSharing", ["enabled": $0]) })
+          ).labelsHidden().toggleStyle(.switch).controlSize(.small)
         }
         if s.exposed {
           CopyRow("直连地址", s.networkURL)
@@ -74,7 +86,7 @@ struct AccessPage: View {
             Action("导出配对文件", "square.and.arrow.up", primary: true) { c.exportPair() }
             Text("文件仅含地址和指纹。请单独传递密钥。").desc()
           }
-          Strip("换网后地址可能改变。若从外地连接，请在 Air 上把地址改成实际可达的 HTTPS 地址，保留原指纹。", "globe")
+          Strip("换网后地址可能改变。若从外地连接，请在客户端把地址改成实际可达的 HTTPS 地址，保留原指纹。", "globe")
         } else {
           HStack(spacing: 12) {
             check("本机服务", s.started)
@@ -102,7 +114,7 @@ struct AccessPage: View {
             "「仅本机测试」可在一台 Mac 上试配对。两台设备请选择实际网卡，先在同一局域网连接。异地连接需要可达的公网 IPv4 或 IPv6，或你自己的私网。本应用不自动修改路由器、防火墙或证书信任。",
             "network")
           HStack {
-            Text("只会用到本机生成的证书。换证后每台 Air 都要重新核对指纹。").desc()
+            Text("只会用到本机生成的证书。换证后每台客户端都要重新核对指纹。").desc()
             Spacer()
             Action("更换证书", compact: true) {
               c.confirm = Confirmation(
@@ -114,7 +126,7 @@ struct AccessPage: View {
         }
       }.paper()
       Strip(
-        "首次使用时，请在模型库中打开目标模型的 API 开关。密钥可调用所有已共享模型。移出列表、下载、管理密钥和修改监听地址只能在 Studio 本机完成。",
+        "首次使用时，请在模型库中打开目标模型的 API 开关。密钥可调用所有已共享模型。移出列表、下载、管理密钥和修改监听地址只能在主机端完成。",
         "lock.shield", .teal)
     }
   }
@@ -146,7 +158,7 @@ struct RemotePage: View {
             Image(systemName: "laptopcomputer.and.arrow.down").font(
               .system(size: 24, weight: .medium)
             ).foregroundStyle(Color.cobalt)
-            Heading("从 Air 连接工作站", "在 Studio 的「密钥与直连」中导出配对文件，或手动填写以下内容。")
+            Heading("连接另一台 Mac", "在主机的「密钥与直连」中导出配对文件，或手动填写以下内容。")
           }
           Divider()
           input("HTTPS 地址") {
@@ -155,7 +167,7 @@ struct RemotePage: View {
             }.field()
           }
           input("证书指纹") {
-            TextField("Studio 提供的 SHA-256 指纹", text: $c.peerPin).field().onChange(of: c.peerPin) {
+            TextField("主机提供的 SHA-256 指纹", text: $c.peerPin).field().onChange(of: c.peerPin) {
               _, _ in c.peerKey = ""
             }
           }
@@ -178,13 +190,13 @@ struct RemotePage: View {
         VStack(alignment: .leading, spacing: 12) {
           Heading("从外地如何连接？")
           Text(
-            "若家庭网络支持入站访问，可将自有网络的直连入口指向 Studio 的 HTTPS 端口。也可在自己管理的私网中使用私网地址。只更换上方地址，证书指纹与密钥沿用同一台 Studio。"
+            "若家庭网络支持入站访问，可将自有网络的直连入口指向主机的 HTTPS 端口。也可在自己管理的私网中使用私网地址。只更换上方地址，证书指纹与密钥沿用同一台主机。"
           ).desc()
           Text("若运营商共享公网 IPv4，且两端没有可达的 IPv6，单靠本应用无法保证直连。先在同一网络搭通，再用手机热点做一次外网验证。").desc()
         }.paper()
       } else {
         VStack(alignment: .leading, spacing: 14) {
-          SectionTitle("已配对的 Studio") {
+          SectionTitle("已配对的主机") {
             Action("刷新模型", "arrow.clockwise", compact: true) {
               c.send("refreshPeer") { c.notify("已重新验证连接，模型列表已更新。") }
             }.disabled(c.generating || !c.busy.isEmpty)
@@ -193,9 +205,20 @@ struct RemotePage: View {
               c.peerKey = ""
             }.disabled(c.generating)
           }
+          if let peer = s.peerDevice {
+            HStack(spacing: 12) {
+              Image(systemName: deviceSymbol(peer.name)).font(.system(size: 24)).foregroundStyle(
+                Color.cobalt)
+              Heading(peer.name, peer.summary)
+              Spacer()
+              StatusPill("远程设备", .teal, dot: true)
+            }
+          } else {
+            Text("主机未共享硬件摘要，仍可使用已共享的模型。").desc()
+          }
           CopyRow("服务地址", s.airURL)
           CopyRow("证书指纹", c.peerPin)
-          if s.airModels.isEmpty { Text("没有可调用模型，请在 Studio 模型库开启 API 共享。").desc() }
+          if s.airModels.isEmpty { Text("没有可调用模型，请在主机模型库开启 API 共享。").desc() }
           ForEach(s.airModels) { model in
             HStack {
               Image(systemName: model.vision ? "photo" : "cube").foregroundStyle(Color.cobalt)
@@ -215,9 +238,9 @@ struct RemotePage: View {
             }
           }
           if s.bridgeURL.isEmpty {
-            Text("如需在兼容 OpenAI Chat Completions 的桌面软件中调用模型，在 Air 本机开启一个只监听 127.0.0.1 的转发端口。").desc()
+            Text("如需在兼容 OpenAI Chat Completions 的桌面软件中调用模型，在本机开启一个只监听 127.0.0.1 的转发端口。").desc()
             HStack {
-              Text("Air 端口")
+              Text("本机端口")
               TextField("18732", text: $c.peerPort).field().frame(width: 100)
               Spacer()
               Action("启用本机接口", "arrow.left.arrow.right", primary: true) {
@@ -239,7 +262,7 @@ struct RemotePage: View {
           Spacer()
           Action("忘记设备", red: true, compact: true) {
             c.confirm = Confirmation(
-              title: "忘记当前设备？", detail: "清除本地保存的地址、指纹和对应密钥。Studio 上的密钥仍需单独撤销。", action: "忘记",
+              title: "忘记当前设备？", detail: "清除本地保存的地址、指纹和对应密钥。主机上的密钥仍需单独撤销。", action: "忘记",
               destructive: true
             ) {
               do { try VaultKey.erase(c.peerPin) } catch {

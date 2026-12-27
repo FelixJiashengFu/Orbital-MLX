@@ -1,28 +1,40 @@
-# Orbital MLX for two Macs
+# Orbital MLX on Apple silicon
 
-The same app runs on a Mac Studio and a MacBook Air. The Studio loads MLX weights. The Air can chat directly or give local desktop apps an OpenAI-compatible endpoint. Neither an external inference account nor a hosted relay is required.
+[Download for macOS](https://github.com/FelixJiashengFu/Orbital-MLX/releases/latest) · [中文指南](快速上手.md) · [API and test notes](接口与验证.md)
 
-[Download the latest release](https://github.com/FelixJiashengFu/Orbital-MLX/releases/latest) · [中文指南](快速上手.md)
+Run text or vision models on a Mac you control. Use the same app to work locally, connect to another Mac over HTTPS, or give a desktop client an OpenAI-compatible Chat Completions endpoint. The UI is in Simplified Chinese.
 
-## Install
+![The app identifying a real Apple M2 MacBook Air](screens/workstation.png)
 
-Use Apple Silicon and macOS 15 or later. The app is ad hoc signed and has no Apple notarization. Verify the download before you open it. See [Apple’s app security guidance](https://support.apple.com/en-us/102445). Open the DMG and drag the app to Applications. The runtime is bundled. Model weights are separate.
+## Start with one Mac
 
-## Pair on the same network first
+1. Download the arm64 DMG, verify its checksum and drag the app to Applications. Orbital targets Apple silicon on macOS 15 or later. The build is ad hoc signed and has not been notarized by Apple. See [Apple’s guidance](https://support.apple.com/en-us/102445).
+2. Open 工作站 and choose 设备详情 to see what macOS reports. No machine selection is required. The app reads the device family, physical memory, CPU and available GPU details. It estimates a weight budget and a starting context window. Existing window settings are retained when upgrading.
+3. Open 模型库 to add a trusted MLX model folder or download a pinned public checkpoint. The app ships with its own runtime. Model weights are separate. If the disk is nearly full, change 存储位置 first.
+4. Choose 启动本机服务 and 本机对话. Leave external access off if you only need local chat. Closing the window keeps the app in the menu bar. Quitting stops the service.
 
-1. **Studio** — In 模型库, select a trusted MLX model folder or download a model. In 工作站, start the local service. Test a short message locally.
-2. **Studio** — Enable the API switch only on models you want to share. In 密钥与直连, issue a key for the Air. Save it when it is shown. Select the connected network interface, start HTTPS, and export the pairing file.
-3. **Air** — In 连接 Studio, import the file. Verify the full SHA-256 certificate fingerprint through a trusted channel. Supply the device key separately. Select 验证并连接 and send a test message. The client does not need to load any weights.
-4. **Optional** — Enable 启用本机接口 on the Air. Use the default base URL `http://127.0.0.1:18732/v1`, the same device key and an exact model ID from the server. Keep Orbital open.
+## Connect a second Mac
 
-Each device key can use all shared models. Management is restricted to the Studio UI. Revoking a device key stops new requests. Closing the window leaves the app in the menu bar. Quitting stops the service. External HTTPS must be enabled explicitly after relaunch.
+**On the host** enable the API switch for an installed model. In 密钥与直连, create a separate key for the other Mac. Select the actual network interface, enable HTTPS, and export the pairing file. Transfer the secret separately. Keep the certificate private key on the host.
 
-## Work away from home
+**On the client** open 连接主机, import the file, compare the full certificate fingerprint through a trusted channel and supply the device key. Click 验证并连接, then 对话. The client does not need to download the model.
 
-Direct HTTPS needs a reachable address. The app does not traverse carrier NAT, provide a relay, configure your router or expose an internet port for you. Prefer a private network you control. Never expose the loopback HTTP ports. If the external address changes, update the address on the Air and verify the original fingerprint. Test from a second network before relying on the setup.
+The optional hardware summary is disabled by default. If the host enables it, a paired client can see the product family, chip, unified memory and core counts. Refresh the model list after changing the setting. Serial numbers, UUIDs, local file paths and network adapter details are excluded.
 
-## API and limitations
+## Use a desktop client
 
-The API implements `GET /v1/models`, model detail and `POST /v1/chat/completions`, including SSE streaming and inline images for selected Qwen vision models. Responses API, tool calls and embeddings are outside this release. Text-layer PDF extraction runs on the client. Use images for scanned pages. The app stores usage statistics, not conversation bodies.
+After pairing, select 启用本机接口 on the client Mac. Keep Orbital running and choose the OpenAI Chat Completions option in your other app.
 
-The UI is in Chinese. Tests were run on an M2 Mac with 16 GB and macOS 27, including two isolated processes connected through encrypted loopback. Physical two-Mac deployments, other operating system versions, public internet access and M5 Max performance have not been tested.
+| Field | Default |
+|---|---|
+| Base URL | `http://127.0.0.1:18732/v1` |
+| API key | The host-issued device key |
+| Model | The full shared model ID, including its quantization suffix |
+
+Orbital supports model discovery, non-streaming and SSE chat, and embedded images for selected Qwen models. The Responses API, tool calls and embeddings are outside this release. PDF text extraction runs on the client. Use images for scanned pages.
+
+## Away from home
+
+A direct connection requires a reachable address. Orbital does not provide a relay or configure routers. Prefer a private network you control. Never expose the loopback HTTP ports. If the external address changes, update the address and verify the original fingerprint. Test on a separate network before relying on it.
+
+Each key can use all shared models. Management stays on the host Mac. Usage statistics exclude conversation bodies. The release was tested on an M2 Mac with 16 GB running macOS 27. Pairing was tested over encrypted loopback. Other hardware profiles use fixtures. Physical two-Mac and public-network access are unverified.

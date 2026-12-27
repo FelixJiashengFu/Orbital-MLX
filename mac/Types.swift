@@ -20,6 +20,8 @@ func moment(_ n: Double) -> String {
   return f.string(from: Date(timeIntervalSince1970: n))
 }
 struct Metrics: Decodable {
+  let device: LocalHardware
+  let diskTotal: Double?, diskReserve: Double?
   let chip: String, platform: String
   let cpu: Int
   let ram: Double, used: Double, swap: Double, free: Double, rss: Double
@@ -69,6 +71,9 @@ struct Snapshot: Decodable {
   let localURL: String, networkURL: String, fingerprint: String
   let connected: Bool, airURL: String, bridgeURL: String, airModels: [RemoteModel]
   let context: Int, rpm: Int, ttl: Int, folder: String, net: [Interface]
+  let automatic: Bool, recommended: Int, shareHardware: Bool
+  let peerDevice: PeerHardware?
+  let remaining: [String: Double]
   let progress: Download?, active: [Active]
   var started: Bool { !localURL.isEmpty }
   var exposed: Bool { !networkURL.isEmpty }
@@ -86,12 +91,12 @@ enum Page: String, CaseIterable {
   case models = "模型库"
   case access = "密钥与直连"
   case events = "用量记录"
-  case remote = "连接 Studio"
+  case remote = "连接主机"
   case chat = "对话"
   case settings = "设置"
   var icon: String {
     switch self {
-    case .home: return "macstudio"
+    case .home: return "desktopcomputer"
     case .models: return "square.stack.3d.up"
     case .access: return "key.horizontal"
     case .events: return "waveform.path.ecg"

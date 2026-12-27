@@ -263,17 +263,15 @@ struct MiniChart: View {
 }
 /// A perspective drawing of the computer, built entirely from native shapes.
 struct StudioArt: View {
+  let mini: Bool
   var body: some View {
     Canvas { g, size in
       g.scaleBy(x: size.width / 350, y: size.height / 206)
-      for i in 0..<16 {
-        var w = Path()
-        let y = CGFloat(i) * 7
-        w.move(to: CGPoint(x: -120, y: 140 + y))
-        w.addCurve(
-          to: CGPoint(x: 375, y: -24 + y), control1: CGPoint(x: 20, y: 20 + y),
-          control2: CGPoint(x: 200, y: 202 + y))
-        g.stroke(w, with: .color(Color(hex: 0x85B8FF).opacity(0.27)), lineWidth: 0.6)
+      if mini {
+        g.translateBy(x: 35, y: 44)
+        g.scaleBy(x: 0.8, y: 0.62)
+      } else {
+        g.translateBy(x: 0, y: 8)
       }
       let s = CGRect(x: 48, y: 137, width: 249, height: 34)
       g.fill(Path(ellipseIn: s), with: .color(.black.opacity(0.24)))
@@ -331,10 +329,6 @@ struct StudioArt: View {
         Path(roundedRect: CGRect(x: 117, y: 125, width: 34, height: 3), cornerRadius: 1.5),
         with: .color(Color(hex: 0x253040)))
       g.fill(Path(ellipseIn: CGRect(x: 258, y: 124, width: 4, height: 4)), with: .color(.white))
-      g.draw(
-        Text("M5   MAX     ·     40  GPU     ·     64  GB").font(
-          .system(size: 10, weight: .semibold, design: .monospaced)
-        ).foregroundStyle(Color.white.opacity(0.84)), at: CGPoint(x: 174, y: 183))
     }
   }
 }

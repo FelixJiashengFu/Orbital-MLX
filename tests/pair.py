@@ -80,6 +80,15 @@ def check(path, model):
             secret=k["secret"],
         )
         assert client.state["airModels"][0]["id"] == model.name
+        assert client.state["peerDevice"] is None
+        host.call("hardwareSharing", enabled=True)
+        client.call("refreshPeer")
+        meta = client.state["peerDevice"]
+        assert meta["name"] == host.state["metrics"]["device"]["name"]
+        assert set(meta) == {"name", "chip", "ram", "cpu", "gpu"}
+        host.call("hardwareSharing", enabled=False)
+        client.call("refreshPeer")
+        assert client.state["peerDevice"] is None
         client.call("bridge", port=24023)
         client.call(
             "chat",

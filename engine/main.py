@@ -31,8 +31,6 @@ os.environ.update(
 import asyncio
 import json
 import logging
-import shutil
-import subprocess
 import threading
 import time
 from contextlib import suppress
@@ -40,21 +38,13 @@ from contextlib import suppress
 import aiohttp
 import psutil
 from api import MAX_BODY, Air, Studio
-from library import Problem, fetch, identify, public_catalog
+from library import Problem, fetch, identify, public_catalog, remaining_by_model
+from machine import CONTEXTS, detect, disk_reserve, memory_budget, recommended_context, volume
 from private import Vault, interfaces, remote_error
 
 
 def now():
     return int(time.time())
-
-
-def hardware():
-    try:
-        return subprocess.check_output(
-            ["/usr/sbin/sysctl", "-n", "machdep.cpu.brand_string"], text=True, timeout=3
-        ).strip()
-    except Exception:
-        return platform.machine()
 
 
 class Control:
@@ -69,7 +59,7 @@ class Control:
         self.fetcher = None
         self.fetch_stop = threading.Event()
         self.progress = None
-        self.hardware = hardware()
+        self.update_identity(detect())
         self.cpu = psutil.cpu_percent()
         self.cpu_tick = time.monotonic()
         self.proc = psutil.Process()
@@ -77,6 +67,14 @@ class Control:
         self.locks = asyncio.Lock()
         self.closing = False
         self.net = interfaces() + [{"ip": "127.0.0.1", "name": "仅本机测试"}]
+
+    def update_identity(self, device):
+        self.hardware = device["chip"]
+        self.studio.device = device
+        self.studio.engine.cap = memory_budget(device["ram"], device["metalLimit"])
+        self.recommended = recommended_context(device["ram"])
+        if self.v.data["automatic"]:
+            self.v.data["context"] = self.recommended
 
     def event(self, kind, **data):
         if self.closing:
@@ -90,21 +88,19 @@ class Control:
         if time.monotonic() - self.cpu_tick >= 0.9:
             self.cpu = psutil.cpu_percent()
             self.cpu_tick = time.monotonic()
-        disk = Path(self.v.data["folder"])
-        while not disk.exists() and disk != disk.parent:
-            disk = disk.parent
-        try:
-            free = shutil.disk_usage(disk).free
-        except OSError:
-            free = 0
+        total, free = volume(self.v.data["folder"])
+        local = self.studio.device
         return dict(
             chip=self.hardware,
             platform=platform.mac_ver()[0],
-            cpu=psutil.cpu_count(),
+            cpu=local["cpu"] or 0,
+            device=local,
+            diskTotal=total,
+            diskReserve=disk_reserve(total) if total else None,
             ram=mem.total,
             used=mem.total - mem.available,
             swap=psutil.swap_memory().used,
-            free=free,
+            free=free or 0,
             rss=self.proc.memory_info().rss,
             cpuUsage=self.cpu,
             budget=engine.cap,
@@ -134,10 +130,15 @@ class Control:
             airURL=self.air.url,
             bridgeURL=self.air.local_url,
             airModels=self.air.models,
+            peerDevice=self.air.device,
+            automatic=d["automatic"],
+            recommended=self.recommended,
+            shareHardware=d["shareHardware"],
             context=d["context"],
             rpm=d["rpm"],
             ttl=d["ttl"],
             folder=d["folder"],
+            remaining=remaining_by_model(d["folder"]),
             net=self.net,
             progress=self.progress,
             active=[
@@ -387,13 +388,17 @@ class Control:
         rpm = d["rpm"]
         ttl = d["ttl"]
         if (
-            context not in [4096, 8192, 16384, 32768, 65536]
+            context not in CONTEXTS
+            or type(context) is not int
             or type(rpm) is not int
             or not 1 <= rpm <= 120
             or ttl not in [0, 1, 5, 15, 30, 60]
         ):
             raise Problem("设置不在可用范围内。")
-        self.v.data.update(context=context, rpm=rpm, ttl=ttl)
+        auto = d.get("automatic") is True
+        self.v.data.update(
+            context=self.recommended if auto else context, automatic=auto, rpm=rpm, ttl=ttl
+        )
         self.v.save()
 
     async def apply(self, d):
@@ -413,6 +418,11 @@ class Control:
             await self.cancel_benchmark()
         elif op == "refreshPeer":
             await self.air.refresh()
+        elif op == "detect":
+            self.update_identity(await asyncio.to_thread(detect))
+        elif op == "hardwareSharing":
+            self.v.data["shareHardware"] = d.get("enabled") is True
+            self.v.save()
         elif op == "state":
             self.net = interfaces() + [{"ip": "127.0.0.1", "name": "仅本机测试"}]
         elif op == "register":
@@ -528,7 +538,7 @@ class Control:
         transport, _ = await asyncio.get_running_loop().connect_read_pipe(
             lambda: asyncio.StreamReaderProtocol(reader), sys.stdin.buffer
         )
-        self.event("catalog", items=public_catalog(), version="1.0.0")
+        self.event("catalog", items=public_catalog(), version="1.1.0")
         self.state()
         monitor = asyncio.create_task(self.watch())
         try:

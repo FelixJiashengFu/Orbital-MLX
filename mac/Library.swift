@@ -3,6 +3,17 @@ import SwiftUI
 struct ModelsPage: View {
   @EnvironmentObject var c: Controller
   var s: Snapshot, h: Metrics
+  private var ordered: [Entry] {
+    func rank(_ e: Entry) -> Int {
+      if s.models.contains(where: { $0.id == e.id }) { return 0 }
+      if e.size > h.budget { return 3 }
+      if h.diskTotal == nil || (s.remaining[e.id] ?? e.size) + (h.diskReserve ?? 0) > h.free {
+        return 2
+      }
+      return 1
+    }
+    return c.catalog.sorted { a, b in rank(a) == rank(b) ? a.size < b.size : rank(a) < rank(b) }
+  }
   var body: some View {
     VStack(alignment: .leading, spacing: 16) {
       if let p = c.progress {
@@ -26,12 +37,20 @@ struct ModelsPage: View {
           }
         }.paper(15)
       }
-      SectionTitle("推荐权重") { Text("下载目录可用 " + gb(h.free)).desc() }
+      SectionTitle("模型目录") {
+        Text(
+          "权重预算 " + gib(h.budget) + "   ·   "
+            + (h.diskReserve.map { "下载后保留 " + gb($0) } ?? "请检查下载目录")
+        ).desc()
+      }
       HStack(spacing: 9) {
         Image(systemName: "externaldrive").foregroundStyle(Color.slate)
-        Text((s.folder as NSString).abbreviatingWithTildeInPath).mono(11.5).lineLimit(1)
-          .truncationMode(.middle)
+        Text("下载至  " + URL(fileURLWithPath: s.folder).lastPathComponent).font(
+          .system(size: 12.5, weight: .medium)
+        ).lineLimit(1)
+          .truncationMode(.middle).help(s.folder)
         Spacer()
+        Text(h.diskTotal.map { gb(h.free) + " 可用  /  " + gb($0) } ?? "不可用").desc()
         Tiny("folder", "在访达中打开") {
           let p = URL(fileURLWithPath: s.folder)
           if FileManager.default.fileExists(atPath: p.path) {
@@ -46,9 +65,11 @@ struct ModelsPage: View {
         columns: [GridItem(.flexible(), spacing: 14), GridItem(.flexible(), spacing: 14)],
         spacing: 14
       ) {
-        ForEach(c.catalog) { entry in
+        ForEach(ordered) { entry in
           CatalogCard(
-            entry: entry, installed: s.models.contains { $0.id == entry.id }, budget: h.budget)
+            entry: entry, installed: s.models.contains { $0.id == entry.id }, budget: h.budget,
+            need: s.remaining[entry.id] ?? entry.size,
+            space: h.diskTotal == nil ? nil : h.free - (h.diskReserve ?? 0))
         }
       }
       Strip(
@@ -115,11 +136,12 @@ struct ModelsPage: View {
 }
 struct CatalogCard: View {
   @EnvironmentObject var c: Controller
-  let entry: Entry, installed: Bool, budget: Double
+  let entry: Entry, installed: Bool, budget: Double, need: Double, space: Double?
+  var lowSpace: Bool { need > (space ?? -1) }
   var body: some View {
     VStack(alignment: .leading, spacing: 12) {
       HStack {
-        StatusPill(entry.tag, entry.tag == "主力" ? .teal : .cobalt)
+        StatusPill(entry.tag, .cobalt)
         Text(entry.vision ? "图文" : "文本").desc()
         Spacer()
         Text(gb(entry.size, digits: 2)).font(.system(size: 13, weight: .medium, design: .rounded))
@@ -130,6 +152,15 @@ struct CatalogCard: View {
       HStack {
         if entry.size > budget {
           Text("超出当前设备预算").font(.system(size: 11.5, weight: .medium)).foregroundStyle(Color.peach)
+        } else if !installed && lowSpace {
+          Text(
+            space == nil
+              ? "下载盘未挂载" : "下载盘还需 " + gb(max(0.1, ceil((need - (space ?? 0)) / 1e8) * 1e8))
+          ).font(
+            .system(size: 11.5, weight: .medium)
+          ).foregroundStyle(Color.peach)
+        } else if !installed && need < entry.size {
+          Text("剩余 " + gb(need, digits: 2)).desc()
         } else {
           Text("MLX  ·  4 bit").mono(11.5).foregroundStyle(Color.slate)
         }
@@ -142,13 +173,13 @@ struct CatalogCard: View {
         if installed {
           StatusPill("已添加", .teal)
         } else {
-          Action("下载", "arrow.down", compact: true) {
+          Action(need < entry.size ? "续传" : "下载", "arrow.down", compact: true) {
             c.confirm = Confirmation(
               title: "下载 " + entry.id + "？",
               detail: "将从 Hugging Face 获取并校验约 " + gb(entry.size, digits: 2) + " 的公开权重。可以暂停并续传。",
               action: "下载"
             ) { c.send("download", ["model": entry.id]) }
-          }.disabled(c.progress != nil || entry.size > budget)
+          }.disabled(c.progress != nil || entry.size > budget || lowSpace)
         }
       }
     }.paper(16)
