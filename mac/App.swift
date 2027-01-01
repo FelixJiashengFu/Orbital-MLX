@@ -112,7 +112,7 @@ struct Application {
   func menuNeedsUpdate(_ menu: NSMenu) {
     menu.removeAllItems()
     let s = controller.snap
-    let desc = (s?.started == true ? "本机运行中" : "本机服务已关") + (s?.exposed == true ? " · HTTPS" : "")
+    let desc = (s?.started == true ? "API 服务已开" : "API 服务已关") + (s?.exposed == true ? " · HTTPS" : "")
     menu.addItem(withTitle: desc, action: nil, keyEquivalent: "")
     if let h = controller.metrics, !h.loaded.isEmpty {
       menu.addItem(withTitle: h.loaded, action: nil, keyEquivalent: "")

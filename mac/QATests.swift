@@ -74,10 +74,20 @@
       let target = env["ORBITAL_MODEL"]!
       ctl.send("register", ["path": target])
       await wait { ctl.snap?.models.count == 1 }
+      let model = ctl.snap!.models[0].id
+      ctl.chatFrom(.studio, select: model)
+      precondition(ctl.canChat && !ctl.snap!.started && !ctl.snap!.exposed)
+      ctl.draft = "请直接回答，一升等于多少毫升？"
+      ctl.maxTokens = 64
+      ctl.ask()
+      await wait { !ctl.generating }
+      precondition(ctl.transcript.last?.incomplete == false && !ctl.snap!.started)
+      ctl.draft = "仅本机保留"
+      await capture(.chat, "02-native-chat")
+      log("PASS native chat without listeners")
       ctl.localPort = "24651"
       ctl.start()
       await wait { ctl.snap?.started == true }
-      let model = ctl.snap!.models[0].id
       ctl.send("share", ["model": model, "enabled": true])
       ctl.send("hardwareSharing", ["enabled": true])
       ctl.send("newKey", ["label": "回环测试"])
@@ -103,6 +113,10 @@
       await wait { ctl.snap?.bridgeURL.isEmpty == false }
       await capture(.remote, "04-paired")
       ctl.chatFrom(.air, select: model)
+      precondition(ctl.draft.isEmpty && ctl.transcript.isEmpty && ctl.attachment == nil)
+      ctl.chatFrom(.studio)
+      precondition(ctl.draft == "仅本机保留" && ctl.transcript.count == 2)
+      ctl.chatFrom(.air, select: model)
       ctl.toast = ""
       await capture(.chat, "05-chat")
       ctl.draft = "请用中文简短说明 0.025 mol/L 如何换算成 mmol/L，保留单位并写出计算过程。"
@@ -115,7 +129,8 @@
       ctl.maxTokens = 128
       ctl.ask()
       await wait { !ctl.generating }
-      log("Answer: " + (ctl.transcript.last?.text ?? "EMPTY"))
+      precondition(ctl.transcript.last?.incomplete == false)
+      log("PASS remote chat and separate drafts")
       await capture(.chat, "06-answer")
       if env["ORBITAL_MEASURE"] != nil {
         ctl.send("bench", ["model": model])

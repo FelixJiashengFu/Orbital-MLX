@@ -182,14 +182,20 @@ class Studio:
                     rec["cancel"].set()
             await x.cleanup()
 
-    async def stop(self):
+    async def stop_api(self):
+        """Stop sharing without interrupting the app's own chat or benchmark."""
         await self.unpublish()
         for rec in tuple(self.live.values()):
-            rec["cancel"].set()
+            if not rec["native"]:
+                rec["cancel"].set()
         old, self.local = self.local, None
         self.local_url = ""
         if old:
             await old.cleanup()
+
+    async def stop(self):
+        await self.stop_api()
+        self.cancel()
         await self.operate(None, wait=True)
 
     async def operate(self, row, wait=False):
@@ -224,6 +230,10 @@ class Studio:
             if reqid and reqid != id:
                 continue
             active["cancel"].set()
+            # A queued app request has no worker polling its stop flag yet.
+            task = active["chat_task"]
+            if task is not None and not task.cancelling():
+                task.cancel()
 
     async def local_handler(self, request):
         return await self.handle(request, True)
@@ -262,11 +272,21 @@ class Studio:
             ):
                 payload["orbital_device"] = summary(self.device)
             return web.json_response(payload)
-        bench = kid == "local" and req.headers.get("X-Orbital-Benchmark") == "1"
-        if self.benchmarking and not bench:
+        if self.benchmarking:
             raise Problem("主机正在测速，请稍后再试。", 429, "benchmark_running")
         self.v.rate_limit(kid)
         q = validate(await parse_body(req), models, self.v.data["context"])
+        return await self._enqueue(q, kid, local, req=req)
+
+    async def native(self, payload, *, on_piece=None, bench=False):
+        """Private pipe only. No port, bearer token, JSON round trip or SSE parsing."""
+        q = validate(payload, self.available, self.v.data["context"])
+        return await self._enqueue(q, "local", True, on_piece=on_piece, bench=bench)
+
+    async def _enqueue(self, q, kid, local, *, req=None, on_piece=None, bench=False):
+        # Check again after reading an HTTP request body. A benchmark may have started.
+        if self.benchmarking and not bench:
+            raise Problem("主机正在测速，请稍后再试。", 429, "benchmark_running")
         if len(self.live) >= 4:
             raise Problem("已达到 1 个运行和 3 个排队请求上限。", 429, "busy")
         ident = "chatcmpl-" + secrets.token_hex(10)
@@ -276,6 +296,8 @@ class Studio:
             kid=kid,
             model=q["model"],
             external=not local,
+            native=req is None,
+            chat_task=asyncio.current_task() if req is None and not bench else None,
             cancel=threading.Event(),
             created=created,
         )
@@ -303,15 +325,19 @@ class Studio:
                 stat["wait"] = round(time.monotonic() - tick, 3)
                 if rec["cancel"].is_set():
                     raise Problem("排队请求已取消。", 409, "cancelled")
-                self.v.authorized(secret(req), local)
+                if req is not None:
+                    self.v.authorized(secret(req), local)
                 if q["model"] not in self.select(kid):
                     raise Problem("该模型已停止共享。", 404, "model_not_found")
                 self.running = ident
                 self.notify()
                 try:
-                    return await self.generate(req, rec, q, ident, created, stat)
+                    return await self.generate(req, rec, q, ident, created, stat, on_piece)
                 finally:
                     self.running = None
+        except asyncio.CancelledError:
+            rec["cancel"].set()
+            raise
         finally:
             self.live.pop(ident, None)
             if stat["status"] == "error" and rec["cancel"].is_set():
@@ -323,7 +349,7 @@ class Studio:
                 self.v.save()
             self.notify()
 
-    async def generate(self, req, rec, q, ident, created, stat):
+    async def generate(self, req, rec, q, ident, created, stat, on_piece):
         loop = asyncio.get_running_loop()
         channel = asyncio.Queue()
         stop = rec["cancel"]
@@ -370,7 +396,7 @@ class Studio:
                         raise Problem("请求已取消。", 409, "cancelled")
                     if kind == "failed":
                         raise value
-                    if kind == "begin" and q["stream"]:
+                    if kind == "begin" and req is not None and q["stream"]:
                         resp = web.StreamResponse(
                             headers={
                                 "Content-Type": "text/event-stream; charset=utf-8",
@@ -380,13 +406,18 @@ class Studio:
                         await resp.prepare(req)
                         await send(dict(role="assistant", content=""))
                     elif kind == "piece":
-                        if resp is not None:
+                        if req is None:
+                            if on_piece is not None:
+                                on_piece(value)
+                        elif resp is not None:
                             await send(dict(content=value))
                         else:
                             pieces.append(value)
                     elif kind == "done":
                         stat.update(value)
                         stat["status"] = value["finish"]
+                        if req is None:
+                            return stat
                         usage = dict(
                             prompt_tokens=value["prompt"],
                             completion_tokens=value["tokens"],
@@ -423,10 +454,20 @@ class Studio:
         finally:
             if not job.done() and stat["status"] == "error":
                 stop.set()
-            with suppress(asyncio.CancelledError):
-                await asyncio.shield(job)
+            # "done" can arrive before the executor returns. Hold the model lock
+            # through teardown, then propagate any cancellation to the caller.
+            cancellation = None
+            while not job.done():
+                try:
+                    await asyncio.shield(job)
+                except asyncio.CancelledError as exc:
+                    stop.set()
+                    cancellation = exc
             if self.engine.mx:
                 self.engine.bytes = self.engine.mx.get_active_memory()
+            if cancellation is not None:
+                stat["status"] = "cancelled"
+                raise cancellation
 
 
 class Air:

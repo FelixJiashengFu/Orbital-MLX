@@ -1,33 +1,65 @@
 import SwiftUI
 
+/// Keep controls reachable even after scrolling to the last catalogue card.
+struct TransferPanel: View {
+  @EnvironmentObject var c: Controller
+  let s: Snapshot, h: Metrics
+  var body: some View {
+    if let p = c.progress {
+      VStack(alignment: .leading, spacing: 9) {
+        HStack {
+          Text(p.id).fontWeight(.semibold).fitOne()
+          Text(p.file).desc().fitOne().help(p.file)
+          Spacer(minLength: 4)
+          Text(gb(p.done, digits: 2) + " / " + gb(p.total, digits: 2)).mono()
+          Action("暂停", "pause.fill", compact: true) { c.send("pause") }
+            .disabled(p.file == "正在暂停")
+        }
+        ProgressView(value: p.ratio)
+      }.paper(14)
+    } else if let issue = c.transferIssue {
+      HStack(spacing: 12) {
+        Image(systemName: "exclamationmark.circle").foregroundStyle(Color.peach)
+        VStack(alignment: .leading, spacing: 4) {
+          Text(issue.model).fontWeight(.semibold).fitOne()
+          Text(issue.message).desc()
+        }
+        Spacer()
+        if let item = s.plan(h, catalog: c.catalog).options.first(where: { $0.id == issue.model }),
+          item.canDownload {
+          Action("重试", "arrow.clockwise", compact: true) { c.requestDownload(item) }
+        }
+        Tiny("xmark", "关闭提示") { c.transferIssue = nil }
+      }.paper(14)
+    } else if let m = s.models.first(where: { $0.id == c.recentModel }) {
+      HStack(spacing: 10) {
+        Image(systemName: "checkmark.circle.fill").foregroundStyle(Color.teal)
+        Text("已添加 " + m.id).fontWeight(.semibold).fitOne()
+        Spacer()
+        if m.weight <= h.budget {
+          Action("开始对话", "bubble.left", primary: true, compact: true) {
+            c.chatFrom(.studio, select: m.id)
+            c.recentModel = ""
+          }.disabled(c.generating || c.importing || c.busy == "connect")
+        } else {
+          Text("超出本机权重预算").desc()
+        }
+        Tiny("xmark", "关闭提示") { c.recentModel = "" }
+      }.paper(14)
+    }
+  }
+}
+
 struct ModelsPage: View {
   @EnvironmentObject var c: Controller
   var s: Snapshot, h: Metrics
-  private var ordered: [Entry] {
-    func rank(_ e: Entry) -> Int {
-      if s.models.contains(where: { $0.id == e.id }) { return 0 }
-      if e.size > h.budget { return 3 }
-      if h.diskTotal == nil || (s.remaining[e.id] ?? e.size) + (h.diskReserve ?? 0) > h.free {
-        return 2
-      }
-      return 1
-    }
-    return c.catalog.sorted { a, b in rank(a) == rank(b) ? a.size < b.size : rank(a) < rank(b) }
+  @LocalState private var query = ""
+  @LocalState private var filter = CatalogFilter.all
+  private var filtered: [ModelOption] {
+    s.plan(h, catalog: c.catalog).options.filter { $0.matches(filter, query: query) }
   }
   var body: some View {
     VStack(alignment: .leading, spacing: 16) {
-      if let p = c.progress {
-        VStack(alignment: .leading, spacing: 10) {
-          HStack {
-            Text(p.id).bold()
-            Text(p.file).desc().fitOne()
-            Spacer()
-            Text(gb(p.done, digits: 2) + " / " + gb(p.total, digits: 2)).mono()
-            Action("暂停", "pause.fill", compact: true) { c.send("pause") }
-          }
-          ProgressView(value: p.ratio)
-        }.paper()
-      }
       if !s.models.isEmpty {
         SectionTitle("已添加 · \(s.models.count)") { Text("只有勾选「API」的模型对其他应用可见").desc() }
         VStack(spacing: 0) {
@@ -61,15 +93,26 @@ struct ModelsPage: View {
         }
       }.padding(.horizontal, 12).frame(height: 40).background(
         Color.white, in: RoundedRectangle(cornerRadius: 10))
-      LazyVGrid(
-        columns: [GridItem(.flexible(), spacing: 14), GridItem(.flexible(), spacing: 14)],
-        spacing: 14
-      ) {
-        ForEach(ordered) { entry in
-          CatalogCard(
-            entry: entry, installed: s.models.contains { $0.id == entry.id }, budget: h.budget,
-            need: s.remaining[entry.id] ?? entry.size,
-            space: h.diskTotal == nil ? nil : h.free - (h.diskReserve ?? 0))
+      HStack(spacing: 16) {
+        Picker("筛选模型", selection: $filter) {
+          ForEach(CatalogFilter.allCases, id: \.self) { item in Text(item.rawValue).tag(item) }
+        }.pickerStyle(.segmented).labelsHidden().frame(maxWidth: 426)
+        Spacer(minLength: 0)
+        TextField("搜索名称、用途或标签", text: $query).field().frame(maxWidth: 238)
+      }
+      let results = filtered
+      if results.isEmpty {
+        HStack {
+          Text("没有符合条件的模型").desc()
+          Spacer()
+          Action("清除筛选", "xmark", compact: true) { query = ""; filter = .all }
+        }.paper()
+      } else {
+        LazyVGrid(
+          columns: [GridItem(.flexible(), spacing: 14), GridItem(.flexible(), spacing: 14)],
+          spacing: 14
+        ) {
+          ForEach(results) { CatalogCard(option: $0) }
         }
       }
       Strip(
@@ -87,11 +130,13 @@ struct ModelsPage: View {
       VStack(alignment: .leading, spacing: 5) {
         Text(m.id).font(.system(size: 13.5, weight: .semibold)).fitOne().help(m.path)
         Text(
-          [gb(m.weight), m.vision ? "图文" : "文本", warm ? h.phaseName : "按需载入"].joined(
+          [gb(m.weight), m.vision ? "图文" : "文本",
+           m.weight > h.budget ? "超出本机预算" : (warm ? h.phaseName : "按需载入")].joined(
             separator: "  ·  ")
         ).desc()
       }
       Spacer(minLength: 0)
+      Tiny("doc.on.doc", "复制完整模型 ID") { c.paste(m.id) }
       Toggle(
         "API",
         isOn: Binding(
@@ -108,20 +153,10 @@ struct ModelsPage: View {
       ).toggleStyle(.switch).controlSize(.small).fixedSize()
       Action(warm ? "卸载" : "加载", compact: true) {
         c.send(warm ? "unload" : "load", ["model": m.id])
-      }.disabled(!s.active.isEmpty || !c.busy.isEmpty || (!warm && m.weight > h.budget))
+      }.disabled(s.bench > 0 || !s.active.isEmpty || !c.busy.isEmpty || (!warm && m.weight > h.budget))
       Action("对话", primary: true, compact: true) {
-        if s.started {
-          c.chatFrom(.studio, select: m.id)
-        } else {
-          c.confirm = Confirmation(
-            title: "启动本机服务并开始对话？", detail: "将在本机 127.0.0.1 监听，远程访问仍关闭。", action: "启动"
-          ) {
-            c.send("start", ["port": Int(c.localPort) ?? 18731]) {
-              c.chatFrom(.studio, select: m.id)
-            }
-          }
-        }
-      }.disabled(c.generating || m.weight > h.budget)
+        c.chatFrom(.studio, select: m.id)
+      }.disabled(c.generating || c.importing || m.weight > h.budget)
       Tiny("folder", "在访达中查看") {
         NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: m.path)])
       }
@@ -130,14 +165,14 @@ struct ModelsPage: View {
           title: "从列表移出 " + m.id + "？", detail: "仅移除登记，磁盘上的模型文件全部保留。", action: "移出",
           destructive: true
         ) { c.send("remove", ["model": m.id]) }
-      }
+      }.disabled(s.bench > 0 || !s.active.isEmpty)
     }.padding(.vertical, 9)
   }
 }
 struct CatalogCard: View {
   @EnvironmentObject var c: Controller
-  let entry: Entry, installed: Bool, budget: Double, need: Double, space: Double?
-  var lowSpace: Bool { need > (space ?? -1) }
+  let option: ModelOption
+  var entry: Entry { option.entry }
   var body: some View {
     VStack(alignment: .leading, spacing: 12) {
       HStack {
@@ -150,18 +185,17 @@ struct CatalogCard: View {
       Text(entry.pretty).font(.system(size: 16.5, weight: .semibold)).fitOne()
       Text(entry.purpose).desc()
       HStack {
-        if entry.size > budget {
+        switch option.state {
+        case .tooLarge:
           Text("超出当前设备预算").font(.system(size: 11.5, weight: .medium)).foregroundStyle(Color.peach)
-        } else if !installed && lowSpace {
+        case .noSpace:
           Text(
-            space == nil
-              ? "下载盘未挂载" : "下载盘还需 " + gb(max(0.1, ceil((need - (space ?? 0)) / 1e8) * 1e8))
-          ).font(
-            .system(size: 11.5, weight: .medium)
-          ).foregroundStyle(Color.peach)
-        } else if !installed && need < entry.size {
-          Text("剩余 " + gb(need, digits: 2)).desc()
-        } else {
+            option.space.map { "还需 " + gb(max(0.1, ceil((option.need - $0) / 1e8) * 1e8)) }
+              ?? "下载盘未挂载"
+          ).font(.system(size: 11.5, weight: .medium)).foregroundStyle(Color.peach)
+        case .resume:
+          Text(option.need > 0 ? "剩余 " + gb(option.need, digits: 2) : "待校验").desc()
+        default:
           Text("MLX  ·  4 bit").mono(11.5).foregroundStyle(Color.slate)
         }
         Spacer(minLength: 0)
@@ -170,16 +204,14 @@ struct CatalogCard: View {
             NSWorkspace.shared.open(u)
           }
         }
-        if installed {
+        if option.state == .installed {
           StatusPill("已添加", .teal)
+        } else if c.progress?.id == entry.id {
+          StatusPill("进行中", .cobalt)
         } else {
-          Action(need < entry.size ? "续传" : "下载", "arrow.down", compact: true) {
-            c.confirm = Confirmation(
-              title: "下载 " + entry.id + "？",
-              detail: "将从 Hugging Face 获取并校验约 " + gb(entry.size, digits: 2) + " 的公开权重。可以暂停并续传。",
-              action: "下载"
-            ) { c.send("download", ["model": entry.id]) }
-          }.disabled(c.progress != nil || entry.size > budget || lowSpace)
+          Action(option.state == .resume ? "续传" : "下载", "arrow.down", compact: true) {
+            c.requestDownload(option)
+          }.disabled(c.progress != nil || !option.canDownload)
         }
       }
     }.paper(16)
@@ -279,9 +311,9 @@ struct MeasurePanel: View {
   @EnvironmentObject var c: Controller
   var s: Snapshot, h: Metrics
   @LocalState var pick = ""
+  var candidates: [LocalModel] { s.plan(h).usable }
   var choice: String {
-    if s.models.contains(where: { $0.id == pick }) { return pick }
-    return !h.loaded.isEmpty ? h.loaded : (s.models.first?.id ?? "")
+    s.plan(h).preferred(pick, c.sessions.local.model, h.loaded)?.id ?? ""
   }
   var body: some View {
     VStack(alignment: .leading, spacing: 12) {
@@ -294,17 +326,16 @@ struct MeasurePanel: View {
           ProgressView().controlSize(.small)
           Text(s.bench == 1 ? "预热模型…" : "第 \(s.bench-1) / 3 轮").desc()
           Action("停止测速", red: true, compact: true) { c.send("cancelBench") }
-        } else if !s.started {
-          Action("启动本机服务", compact: true) { c.start() }
-        } else if s.models.isEmpty {
+        } else if candidates.isEmpty {
+          if !s.models.isEmpty { Text("已添加模型均超出本机预算").desc() }
           Action("选择模型", compact: true) { c.page = .models }
         } else {
           Picker("测速模型", selection: Binding(get: { choice }, set: { pick = $0 })) {
-            ForEach(s.models) { m in Text(m.id).tag(m.id) }
+            ForEach(candidates) { m in Text(m.id).tag(m.id) }
           }.labelsHidden().frame(width: 242)
           Action("开始测速", "play.fill", primary: true, compact: true) {
             c.send("bench", ["model": choice])
-          }.disabled(!s.active.isEmpty || choice.isEmpty)
+          }.disabled(!s.active.isEmpty || choice.isEmpty || !c.busy.isEmpty)
         }
       }
       Text("固定中文题，温度 0，每轮最多输出 96 tokens。预热 1 轮后取 3 轮中位数。测速期间暂停接受新推理请求。").desc()
