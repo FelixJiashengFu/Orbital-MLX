@@ -2,6 +2,7 @@
 
 import json
 import os
+import plistlib
 import subprocess
 import sys
 import tempfile
@@ -17,6 +18,11 @@ def verify(root):
         raise ValueError("Missing Applications shortcut")
     if (resources / "QA-build").exists():
         raise ValueError("QA build in disk image")
+    expected = plistlib.loads((Path(__file__).resolve().parents[1] / "mac/Info.plist").read_bytes())
+    info = plistlib.loads((app / "Contents/Info.plist").read_bytes())
+    for key in ("CFBundleIdentifier", "CFBundleShortVersionString", "CFBundleVersion"):
+        if info[key] != expected[key]:
+            raise ValueError(f"Unexpected {key} in disk image")
     subprocess.run(["codesign", "--verify", "--deep", "--strict", str(app)], check=True)
     subprocess.run(
         ["lipo", str(app / "Contents/MacOS/OrbitalMLX"), "-verify_arch", "arm64"], check=True
@@ -53,6 +59,9 @@ def verify(root):
         events = [json.loads(line) for line in proc.stdout.splitlines()]
         catalog = next(e for e in events if e["event"] == "catalog")
         state = next(e for e in events if e["event"] == "state")
+        if catalog["version"] != info["CFBundleShortVersionString"]:
+            raise ValueError("Engine and app versions do not match")
+        print(f"PASS mounted app and engine {catalog['version']} (build {info['CFBundleVersion']})")
         if not catalog["items"] or any(e["event"] in ("fatal", "failure") for e in events):
             raise ValueError("Engine did not start cleanly")
         if any(state[k] for k in ("localURL", "networkURL", "bridgeURL", "models", "keys")):

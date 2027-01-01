@@ -1,6 +1,7 @@
 """Contract and lifecycle tests use isolated state, no real accounts or public listeners."""
 
 import asyncio
+import plistlib
 import sys
 import tempfile
 import time
@@ -11,7 +12,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "engine"))
 import aiohttp
 from api import Air, Studio
 from inference import Aborted, validate
-from library import REPOS, identify
+from library import APP_VERSION, REPOS, identify
 from private import Problem, Vault, pair_address
 
 
@@ -23,6 +24,11 @@ class Contracts(unittest.TestCase):
         self.vault = Vault(self.root)
         self.req = {"model": "Test", "messages": [dict(role="user", content="hello")]}
         self.known = {"Test": dict(vision=False)}
+
+    def test_bundle_and_engine_versions_match(self):
+        plist = Path(__file__).resolve().parents[1] / "mac/Info.plist"
+        metadata = plistlib.loads(plist.read_bytes())
+        self.assertEqual(metadata["CFBundleShortVersionString"], APP_VERSION)
 
     def test_local_key_storage(self):
         raw, key = self.vault.newkey("A")

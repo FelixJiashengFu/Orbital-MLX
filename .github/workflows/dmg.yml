@@ -1,7 +1,7 @@
 name: Build macOS DMG
 
 on:
-  # Opt in on this PR without publishing a tag or modifying the default branch.
+  # Branch previews are opt-in. Build release candidates manually from main.
   push:
     branches: [codex/workflow-improvements]
   workflow_dispatch:
@@ -32,7 +32,10 @@ jobs:
         run: |
           set -euo pipefail
           version=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' mac/Info.plist)
-          name="Orbital-MLX-$version-${GITHUB_SHA:0:8}-arm64"
+          name="Orbital-MLX-$version-arm64"
+          if [[ "$GITHUB_REF" != refs/heads/main ]]; then
+            name="Orbital-MLX-$version-${GITHUB_SHA:0:8}-arm64"
+          fi
           mkdir dist
           mv "../build/Orbital-MLX-$version-arm64.dmg" "dist/$name.dmg"
           ../build/venv/bin/python -IB scripts/verify_dmg.py "dist/$name.dmg"

@@ -15,6 +15,7 @@ from pathlib import Path
 import certifi
 from machine import disk_reserve
 
+APP_VERSION = "1.2.0"
 CAT = json.loads(Path(__file__).with_name("catalog.json").read_text(encoding="utf8"))
 REPOS = {r["id"]: r for r in CAT}
 
@@ -128,7 +129,7 @@ def _check_space(folder, need, reserve):
 def _transfer(opener, address, file, size, cancel, report, reserve):
     """Continue exactly the cached prefix, or restart this file if Range is ignored."""
     cached = file.stat().st_size if file.is_file() else 0
-    headers = {"User-Agent": "OrbitalMLX/1.1", "Accept-Encoding": "identity"}
+    headers = {"User-Agent": f"OrbitalMLX/{APP_VERSION}", "Accept-Encoding": "identity"}
     if cached:
         headers["Range"] = f"bytes={cached}-"
     request = urllib.request.Request(address, headers=headers)

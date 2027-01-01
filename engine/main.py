@@ -38,7 +38,16 @@ from contextlib import suppress
 import aiohttp
 import psutil
 from api import MAX_BODY, Air, Studio
-from library import REPOS, Problem, fetch, identify, public_catalog, remaining, remaining_by_model
+from library import (
+    APP_VERSION,
+    REPOS,
+    Problem,
+    fetch,
+    identify,
+    public_catalog,
+    remaining,
+    remaining_by_model,
+)
 from machine import CONTEXTS, detect, disk_reserve, memory_budget, recommended_context, volume
 from private import Vault, interfaces, remote_error
 
@@ -579,7 +588,7 @@ class Control:
         transport, _ = await asyncio.get_running_loop().connect_read_pipe(
             lambda: asyncio.StreamReaderProtocol(reader), sys.stdin.buffer
         )
-        self.event("catalog", items=public_catalog(), version="1.1.0")
+        self.event("catalog", items=public_catalog(), version=APP_VERSION)
         self.state()
         monitor = asyncio.create_task(self.watch())
         try:

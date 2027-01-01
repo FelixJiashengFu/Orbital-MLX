@@ -1,16 +1,18 @@
-# Orbital MLX on Apple silicon
+# Orbital MLX v1.2.0 on Apple silicon
 
-[Download for macOS](https://github.com/FelixJiashengFu/Orbital-MLX/releases/latest) · [中文指南](快速上手.md) · [API and test notes](接口与验证.md)
+[Download v1.2.0 for macOS](https://github.com/FelixJiashengFu/Orbital-MLX/releases/tag/v1.2.0) · [中文指南](快速上手.md) · [API and test notes](接口与验证.md)
 
 Run text or vision models on a Mac you control. Use the same app to work locally, connect to another Mac over HTTPS, or give a desktop client an OpenAI-compatible Chat Completions endpoint. The UI is in Simplified Chinese.
 
-**This guide covers the current source build.** The original v1.1.0 DMG still requires 启动本机服务 before local chat or benchmarking. See the [v1.1.0 guide](https://github.com/FelixJiashengFu/Orbital-MLX/blob/v1.1.0/docs/Quickstart.md).
+**In v1.2.0, you can chat and benchmark locally with the API service off.** Earlier versions require 启动本机服务 first. See the [v1.1.0 guide](https://github.com/FelixJiashengFu/Orbital-MLX/blob/v1.1.0/docs/Quickstart.md).
 
-![The app identifying a real Apple M2 MacBook Air](screens/workstation.png)
+![Orbital MLX v1.1.0 identifying an Apple M2 MacBook Air](screens/workstation.png)
+
+*This screenshot shows the v1.1.0 workstation. The steps below use the v1.2.0 controls.*
 
 ## Start with one Mac
 
-1. Download the arm64 DMG, verify its checksum and drag the app to Applications. Orbital targets Apple silicon on macOS 15 or later. The build is ad hoc signed and has not been notarized by Apple. See [Apple’s guidance](https://support.apple.com/en-us/102445).
+1. Download the arm64 DMG and `SHA256SUMS.txt` into the same folder. Run `shasum -a 256 -c SHA256SUMS.txt` there. Once it reports `OK`, open the DMG and drag the app to Applications. Orbital targets Apple silicon on macOS 15 or later. The build is ad hoc signed and has not been notarized by Apple. See [Apple’s guidance](https://support.apple.com/en-us/102445).
 2. Open 工作站 and choose 设备详情 to see what macOS reports. No machine selection is required. The app reads the device family, physical memory, CPU and available GPU details. It estimates a weight budget and a starting context window. Existing window settings are retained when upgrading.
 3. Open 模型库 and add a trusted local model folder or download a pinned checkpoint. Weights are separate from the bundled runtime. Search by model ID, tag or task and filter for 可下载 (fits the current budget and disk), 图文 (vision) or 纯文本 (text only).
 4. Click 对话 beside an installed model or 本机对话 in 工作站. Send with ⌘↩. For a benchmark, open 用量记录 and choose 开始测速. Both work with the API service off and require no keys or listening ports.
@@ -21,7 +23,7 @@ The downloader retries transient errors. After a pause or interruption, resume a
 
 - Local and remote chat each keep one conversation and draft in memory. Remote requests send the relevant history and attachments to the selected host. While the app stays open, reconnecting with the same verified fingerprint restores that conversation. If remote content exists, switching fingerprints requires confirmation. Only successful verification of a different host clears the previous remote conversation.
 - If a reply fails or you stop it, choose 重试 to resend the original question and attachment with the current model and settings. Your new draft stays intact. 取回编辑 restores the question for editing and asks before replacing a draft. A new question skips interrupted turns entirely.
-- After disconnecting, you can still read and export the active conversation via 导出对话. Markdown includes attachment names and omits file contents and unsent drafts. Closing the window keeps Orbital in the menu bar. Quitting ends the session and clears both conversations.
+- After disconnecting, you can still read and export the active conversation via 导出对话. Markdown includes attachment names and omits file contents and unsent drafts. 忘记设备 also removes the remote conversation and saved connection details. Closing the window keeps Orbital in the menu bar. Quitting ends the session and clears both conversations.
 
 ## Connect a second Mac
 
