@@ -2,7 +2,16 @@ import SwiftUI
 
 struct ChatPage: View {
   @EnvironmentObject var c: Controller
+  @FocusState private var editing: Bool
   let s: Snapshot
+  private var hasWork: Bool {
+    !c.transcript.isEmpty || !c.draft.isEmpty || c.attachment != nil || c.importing
+      || (c.role == .studio && s.bench > 0)
+  }
+  private var visionModel: String? {
+    if c.role == .air { return s.airModels.first { $0.vision }?.id }
+    return s.models.first { $0.vision && $0.weight <= s.metrics.budget }?.id
+  }
   var body: some View {
     VStack(spacing: 13) {
       HStack(spacing: 12) {
@@ -12,6 +21,7 @@ struct ChatPage: View {
         }.pickerStyle(.segmented).labelsHidden().frame(width: 128)
         if !c.models.isEmpty {
           Picker("模型", selection: $c.model) {
+            if !c.models.contains(c.model) { Text("请选择模型").tag(c.model) }
             ForEach(c.models, id: \.self) { id in Text(id).tag(id) }
           }.labelsHidden().frame(maxWidth: 315)
         }
@@ -23,43 +33,57 @@ struct ChatPage: View {
           Text("代码审阅").tag(2)
           Text("谱图核查").tag(3)
         }.labelsHidden().frame(width: 135)
-      }.disabled(c.generating).paper(13)
-      if !c.canChat {
-        missing
+      }.disabled(c.generating || c.importing || c.busy == "connect").paper(13)
+      if let reason = c.chatBlockReason, !hasWork {
+        Spacer()
+        missing(reason)
+        Spacer()
       } else {
-        if c.transcript.isEmpty { welcome } else { history }
-        composer
+        if let reason = c.chatBlockReason { missing(reason) }
+        if !c.transcript.isEmpty {
+          history
+        } else if c.canChat {
+          welcome
+        } else {
+          Spacer()
+        }
+        composer.disabled(c.busy == "connect")
       }
     }.frame(maxWidth: .infinity, maxHeight: .infinity)
   }
-  var missing: some View {
-    VStack(spacing: 16) {
-      Image(systemName: c.role == .studio ? "cpu" : "link").font(.system(size: 38)).foregroundStyle(
-        Color.cobalt)
-      if c.role == .air {
-        Text(s.connected ? "还没有可用的共享模型" : "先连接主机").font(.title3).bold()
-        Text("远程对话的文字和附件会传给已配对的主机。").desc()
-        Action("连接设置", "laptopcomputer", primary: true) { c.page = .remote }
-      } else if s.models.isEmpty {
-        Text("还没有选择模型").font(.title3).bold()
-        Action("打开模型库", "square.stack.3d.up", primary: true) { c.page = .models }
-      } else if !s.started {
-        Text("启动本机服务后即可对话").font(.title3).bold()
-        Action("启动服务", "play.fill", primary: true) { c.start() }.disabled(!c.busy.isEmpty)
-      } else {
-        Text("当前模型已失效，请在上方选择其他模型。").desc()
+  func missing(_ reason: String) -> some View {
+    HStack(spacing: 14) {
+      Image(systemName: c.role == .studio ? "cpu" : "link").font(.system(size: 22))
+        .foregroundStyle(Color.cobalt)
+      VStack(alignment: .leading, spacing: 5) {
+        Text(reason).fontWeight(.medium)
+        if !c.transcript.isEmpty {
+          Text("仍可查看或导出对话。恢复后需手动发送。").desc()
+        } else if c.role == .air {
+          Text("远程对话的文字和附件会传给已配对的主机。").desc()
+        }
       }
-    }.frame(maxWidth: .infinity, maxHeight: .infinity)
+      Spacer()
+      if c.role == .air {
+        Action("连接设置", "laptopcomputer", compact: true) { c.page = .remote }
+      } else if s.bench > 0 {
+        Action("查看测速", "gauge", compact: true) { c.page = .events }
+      } else {
+        Action("打开模型库", "square.stack.3d.up", compact: true) { c.page = .models }
+      }
+    }.paper(14)
   }
   var welcome: some View {
     VStack(spacing: 19) {
       Spacer(minLength: 0)
-      Image(nsImage: NSApplication.shared.applicationIconImage).resizable().frame(
-        width: 78, height: 78)
-      VStack(spacing: 8) {
-        Text(c.role == .air ? "由远程主机回答" : "从一个具体问题开始").font(
-          .system(size: 23, weight: .semibold))
-        Text("回答由所选 MLX 模型生成。这里不会自动联网搜索或执行代码。").desc()
+      if c.attachment == nil && c.composerIssue == nil {
+        Image(nsImage: NSApplication.shared.applicationIconImage).resizable().frame(
+          width: 78, height: 78)
+        VStack(spacing: 8) {
+          Text(c.role == .air ? "由远程主机回答" : "从一个具体问题开始").font(
+            .system(size: 23, weight: .semibold))
+          Text("回答由所选 MLX 模型生成。这里不会自动联网搜索或执行代码。").desc()
+        }
       }
       HStack(spacing: 12) {
         suggestion(
@@ -79,7 +103,8 @@ struct ChatPage: View {
   {
     Button {
       c.persona = index
-      c.draft = draft
+      c.draft = ChatContext.insert(draft, into: c.draft)
+      editing = true
     } label: {
       VStack(alignment: .leading, spacing: 7) {
         Image(systemName: icon).font(.system(size: 19, weight: .medium)).foregroundStyle(
@@ -88,7 +113,7 @@ struct ChatPage: View {
         Text(name).fontWeight(.semibold)
         Text(text).desc()
       }.paper(15)
-    }.buttonStyle(.plain)
+    }.buttonStyle(.plain).help("在草稿开头插入提示，保留已有文字。")
   }
   func formatReply(_ msg: ChatItem) -> AttributedString {
     guard !msg.user, !msg.footer.isEmpty, !msg.text.contains("```"),
@@ -125,18 +150,7 @@ struct ChatPage: View {
                     .enabled
                   ).fixedSize(horizontal: false, vertical: true)
                 }
-                if !item.footer.isEmpty {
-                  HStack {
-                    Text(item.footer).font(.system(size: 11.5)).foregroundStyle(
-                      item.incomplete ? Color.peach : .slate
-                    ).fixedSize(horizontal: false, vertical: true)
-                    if !item.incomplete {
-                      Tiny("doc.on.doc", "复制回答") { c.paste(item.text) }
-                    } else if item.id == c.transcript.last?.id {
-                      Action("取回提问", compact: true) { c.retryChat() }
-                    }
-                  }
-                }
+                if !item.footer.isEmpty { footer(item) }
               }.padding(.horizontal, 15).padding(.vertical, 13)
                 .background(
                   item.user ? Color(hex: 0xE1EBFF) : .white, in: RoundedRectangle(cornerRadius: 15))
@@ -146,11 +160,52 @@ struct ChatPage: View {
           Color.clear.frame(height: 1).id("end")
         }.padding(.vertical, 8)
       }.onChange(of: c.transcript.last?.text) { _, _ in proxy.scrollTo("end", anchor: .bottom) }
+        .onChange(of: c.generating) { _, _ in proxy.scrollTo("end", anchor: .bottom) }
         .onAppear { proxy.scrollTo("end", anchor: .bottom) }
     }
   }
+  func footer(_ item: ChatItem) -> some View {
+    VStack(alignment: .leading, spacing: 7) {
+      HStack {
+        Text(item.footer).font(.system(size: 11.5)).foregroundStyle(
+          item.incomplete ? Color.peach : .slate
+        ).fixedSize(horizontal: false, vertical: true)
+        Tiny("doc.on.doc", "复制回答") { c.paste(item.text) }
+      }
+      if item.incomplete && item.id == c.transcript.last?.id {
+        HStack {
+          Action("取回编辑", "pencil", compact: true) {
+            c.editLastQuestion()
+            editing = true
+          }
+          Action("重试", "arrow.clockwise", primary: true, compact: true) { c.retryChat() }
+            .disabled(!c.canChat)
+            .help("用当前模型和参数重发这条提问及附件，替换未完成的回答。保留输入框中的草稿。")
+          Text("此轮不会带入后续提问").desc()
+        }.disabled(c.importing || c.generating || c.busy == "connect")
+      }
+    }
+  }
+  func guidance(_ issue: ChatIssue) -> some View {
+    HStack(spacing: 9) {
+      Image(systemName: "exclamationmark.circle").foregroundStyle(Color.peach)
+      Text(issue.localizedDescription).desc()
+      if issue == .vision {
+        Spacer()
+        if let id = visionModel {
+          Action("切换图文模型", "photo", compact: true) { c.model = id }.help(id)
+        } else if c.role == .studio {
+          Action("打开模型库", compact: true) { c.page = .models }
+        } else {
+          Action("查看共享模型", compact: true) { c.page = .remote }
+        }
+      }
+    }
+  }
   var composer: some View {
-    VStack(alignment: .leading, spacing: 10) {
+    let issue = c.canChat && !c.generating ? c.composerIssue : nil
+    return VStack(alignment: .leading, spacing: 10) {
+      if let issue { guidance(issue) }
       if let a = c.attachment {
         HStack(spacing: 9) {
           Image(systemName: a.image ? "photo" : "doc.text").foregroundStyle(Color.cobalt)
@@ -166,11 +221,12 @@ struct ChatPage: View {
           ).padding(.leading, 5).padding(.top, 1)
         }
         TextEditor(text: $c.draft).font(.system(size: 14)).scrollContentBackground(.hidden).frame(
-          height: 65)
+          height: 65
+        ).focused($editing).onAppear { editing = true }
       }
       HStack(spacing: 11) {
         Tiny("paperclip", "添加 PDF 文字、文本或图片", .cobalt) { c.addAttachment() }.disabled(
-          c.importing || c.generating)
+          c.importing || c.generating || c.attachment != nil)
         if c.importing { ProgressView().controlSize(.small) }
         Picker("输出上限", selection: $c.maxTokens) {
           ForEach([128, 256, 512, 1024, 2048, 4096], id: \.self) { n in
@@ -187,7 +243,9 @@ struct ChatPage: View {
         } else {
           Action("发送  ⌘↩", "arrow.up", primary: true, compact: true) { c.ask() }.keyboardShortcut(
             .return, modifiers: .command
-          ).disabled(c.draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || c.importing)
+          ).disabled(
+            c.draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || c.importing
+              || !c.canChat || issue != nil)
         }
       }
     }.paper(13)
@@ -234,14 +292,14 @@ struct SettingsPage: View {
         }
       }.paper()
       VStack(alignment: .leading, spacing: 14) {
-        Heading("本机服务", "本机接口只能从 127.0.0.1 访问。只有你手动开启 HTTPS 时才对网卡监听。")
+        Heading("本机 API 服务", "本机对话和测速无需启动服务。供其他应用使用时监听 127.0.0.1，跨设备共享需另行开启 HTTPS。")
         HStack {
           Text("本机端口")
           TextField("18731", text: $c.localPort).field().frame(width: 98).disabled(s.started)
           Text(s.started ? "停止服务后可修改" : "启动成功后记住此端口").desc()
         }
-        Toggle("下次打开应用时，自动启动本机服务", isOn: $c.autoLocal).toggleStyle(.switch)
-        Toggle("本机服务运行时保持电脑唤醒，允许显示器休眠", isOn: $c.keepAwake).toggleStyle(.switch)
+        Toggle("下次打开应用时，自动启动本机 API 服务", isOn: $c.autoLocal).toggleStyle(.switch)
+        Toggle("本机推理或 API 服务运行时保持电脑唤醒，允许显示器休眠", isOn: $c.keepAwake).toggleStyle(.switch)
         Text("关闭窗口后应用保留在菜单栏。按 ⌘Q 会同时结束本机推理与远程连接。").desc()
       }.paper()
       VStack(alignment: .leading, spacing: 11) {

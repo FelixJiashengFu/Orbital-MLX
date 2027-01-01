@@ -30,8 +30,10 @@ struct AccessPage: View {
   @EnvironmentObject var c: Controller
   let s: Snapshot
   @LocalState private var label = ""
+  @FocusState private var editingLabel: Bool
   var body: some View {
     VStack(alignment: .leading, spacing: 16) {
+      preparation
       VStack(alignment: .leading, spacing: 13) {
         HStack {
           Heading("设备密钥", "每台客户端单独签发。服务端只存密钥摘要，管理操作仅限本机。")
@@ -39,9 +41,10 @@ struct AccessPage: View {
           StatusPill("\(s.shared.count) 个已共享模型", s.shared.isEmpty ? .peach : .teal)
         }
         HStack {
-          TextField("输入设备标签，如书房电脑", text: $label).field()
-          Action("生成 API Key", "key.fill", primary: true) { c.send("newKey", ["label": label]) }
-            .disabled(label.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+          TextField("输入设备标签，如书房电脑", text: $label).field().focused($editingLabel)
+          Action("生成 API Key", "key.fill", primary: s.sharingStep == .key) {
+            c.send("newKey", ["label": label]) { label = "" }
+          }.disabled(label.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || !c.busy.isEmpty)
         }
         ForEach(s.keys) { k in
           Divider()
@@ -82,23 +85,9 @@ struct AccessPage: View {
         if s.exposed {
           CopyRow("直连地址", s.networkURL)
           CopyRow("证书指纹", s.fingerprint)
-          HStack {
-            Action("导出配对文件", "square.and.arrow.up", primary: true) { c.exportPair() }
-            Text("文件仅含地址和指纹。请单独传递密钥。").desc()
-          }
+          Text("配对文件仅含地址和指纹。请单独传递密钥。").desc()
           Strip("换网后地址可能改变。若从外地连接，请在客户端把地址改成实际可达的 HTTPS 地址，保留原指纹。", "globe")
         } else {
-          HStack(spacing: 12) {
-            check("本机服务", s.started)
-            check("已共享模型", !s.shared.isEmpty)
-            check("设备密钥", !s.keys.isEmpty)
-            Spacer()
-            if !s.started {
-              Action("启动本机服务", compact: true) { c.start() }
-            } else if s.shared.isEmpty {
-              Action("选择共享模型", compact: true) { c.page = .models }
-            }
-          }
           HStack(spacing: 12) {
             Picker("监听网卡", selection: $c.serverIP) {
               if s.net.isEmpty { Text("无可用网卡").tag("") }
@@ -129,6 +118,54 @@ struct AccessPage: View {
         "首次使用时，请在模型库中打开目标模型的 API 开关。密钥可调用所有已共享模型。移出列表、下载、管理密钥和修改监听地址只能在主机端完成。",
         "lock.shield", .teal)
     }
+  }
+  var preparation: some View {
+    VStack(alignment: .leading, spacing: 14) {
+      HStack(spacing: 18) {
+        check("共享模型", !s.shared.isEmpty)
+        check("设备密钥", !s.keys.isEmpty)
+        check("本机服务", s.started)
+        check("HTTPS", s.exposed)
+        Spacer()
+        Tiny("square.stack", "管理共享的模型") { c.page = .models }
+      }
+      Divider()
+      HStack(spacing: 12) {
+        switch s.sharingStep {
+        case .addModel:
+          Text("先在主机添加模型，再选择允许访问的模型。").desc()
+          Spacer()
+          Action("打开模型库", "square.stack", primary: true, compact: true) { c.page = .models }
+        case .share:
+          Text("为指定模型开启 API，所有有效设备密钥都能调用。").desc()
+          Spacer()
+          Menu("选择共享模型") {
+            ForEach(s.models) { m in
+              Button(m.id) {
+                c.confirm = Confirmation(
+                  title: "开启模型共享？", detail: "所有持有效设备密钥的客户端都能调用 " + m.id + "。",
+                  action: "开启 API"
+                ) { c.send("share", ["model": m.id, "enabled": true]) }
+              }.disabled(m.weight > s.metrics.budget)
+            }
+          }.fixedSize()
+        case .key:
+          Text("为要接入的 Mac 签发一把专用密钥。密钥仅显示一次。").desc()
+          Spacer()
+          Action("填写设备标签", "key", compact: true) { editingLabel = true }
+        case .start:
+          Text("先启动本机接口，再选择允许直连的网卡。").desc()
+          Spacer()
+          Action("启动本机服务", "play.fill", primary: true, compact: true) { c.start() }
+        case .publish:
+          Label("在下方确认监听网卡和端口，开启 HTTPS 后即可导出配对文件。", systemImage: "arrow.down").desc()
+        case .paired:
+          Text("将配对文件和密钥分开传递给客户端，再核对指纹。").desc()
+          Spacer()
+          Action("导出配对文件", "square.and.arrow.up", primary: true, compact: true) { c.exportPair() }
+        }
+      }.disabled(!c.busy.isEmpty)
+    }.paper()
   }
   func check(_ t: String, _ ok: Bool) -> some View {
     Label(t, systemImage: ok ? "checkmark.circle.fill" : "circle").font(
@@ -183,9 +220,10 @@ struct RemotePage: View {
             Toggle("连接成功后存入本机钥匙串", isOn: $c.remember).toggleStyle(.checkbox)
             Spacer()
             Action("验证并连接", "link", primary: true) { c.connect() }.disabled(
-              c.peerKey.isEmpty || c.peerURL.isEmpty || c.peerPin.isEmpty || !c.busy.isEmpty)
+              c.peerKey.isEmpty || c.peerURL.isEmpty || c.peerPin.isEmpty || !c.busy.isEmpty
+                || c.generating || c.importing)
           }
-        }.paper(22)
+        }.disabled(c.busy == "connect").paper(22)
         Strip("请从可信途径核对指纹。证书不匹配时连接会被拦截。家庭局域网地址通常不能直接从学校访问。", "lock.shield", .teal)
         VStack(alignment: .leading, spacing: 12) {
           Heading("从外地如何连接？")
@@ -203,7 +241,7 @@ struct RemotePage: View {
             Action("断开", "xmark", red: true, compact: true) {
               c.send("disconnect")
               c.peerKey = ""
-            }.disabled(c.generating)
+            }.disabled((c.role == .air && c.generating) || !c.busy.isEmpty)
           }
           if let peer = s.peerDevice {
             HStack(spacing: 12) {
@@ -223,6 +261,7 @@ struct RemotePage: View {
             HStack {
               Image(systemName: model.vision ? "photo" : "cube").foregroundStyle(Color.cobalt)
               Text(model.id).fontWeight(.semibold).fitOne()
+              Tiny("doc.on.doc", "复制完整模型 ID") { c.paste(model.id) }
               StatusPill(model.vision ? "图文" : "文本", .cobalt)
               Spacer()
               Text(gb(model.weight_bytes) + "  ·  " + String(model.context_window) + " token")
@@ -250,32 +289,27 @@ struct RemotePage: View {
             }
           } else {
             CopyRow("Base URL", s.bridgeURL)
-            if let first = s.airModels.first { CopyRow("模型 ID", first.id) }
-            Text("在应用里选择 OpenAI 兼容，填写上面的地址、已共享的模型 ID 与同一把设备 API Key。请保持本应用运行。").desc()
+            Text("在应用里选择 OpenAI 兼容，填写上面的地址、从目标模型旁复制的完整 ID 与同一把设备 API Key。请保持本应用运行。").desc()
           }
         }.paper()
         Strip("连接信息为上一次验证的快照。新增共享后点「刷新模型」即可核对。地址变化请重新连接。退出本应用时，本机接口同时关闭。", "lock.shield", .teal)
       }
-      if !c.peerPin.isEmpty {
+      if let savedPin = c.defaults.string(forKey: "peerPin") {
         HStack {
           Text("本机钥匙串只按证书指纹查找密钥，默认不保存。").desc()
           Spacer()
           Action("忘记设备", red: true, compact: true) {
             c.confirm = Confirmation(
-              title: "忘记当前设备？", detail: "清除本地保存的地址、指纹和对应密钥。主机上的密钥仍需单独撤销。", action: "忘记",
+              title: "忘记上次验证的设备？", detail: "清除已保存的地址、指纹、对应密钥和内存中的远程对话及草稿。主机上的密钥仍需单独撤销。", action: "忘记",
               destructive: true
             ) {
-              do { try VaultKey.erase(c.peerPin) } catch {
+              do { try VaultKey.erase(savedPin) } catch {
                 c.error(error.localizedDescription)
                 return
               }
-              c.send("disconnect")
-              c.peerURL = ""
-              c.peerKey = ""
-              c.peerPin = ""
-              for k in ["peerURL", "peerPin", "airMode"] { c.defaults.removeObject(forKey: k) }
+              c.forgetPeer()
             }
-          }
+          }.disabled(c.generating || c.importing || !c.busy.isEmpty)
         }.padding(.horizontal, 4)
       }
     }

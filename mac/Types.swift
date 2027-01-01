@@ -32,10 +32,6 @@ struct Metrics: Decodable {
       ?? "准备中"
   }
 }
-struct LocalModel: Decodable, Identifiable {
-  var id: String, path: String, arch: String
-  var weight: Double, vision: Bool, context: Int, added: Double, shared: Bool
-}
 struct RemoteModel: Decodable, Identifiable {
   var id: String, vision: Bool, loaded: Bool, context_window: Int, weight_bytes: Double
 }
@@ -78,12 +74,16 @@ struct Snapshot: Decodable {
   var started: Bool { !localURL.isEmpty }
   var exposed: Bool { !networkURL.isEmpty }
   var shared: [LocalModel] { models.filter(\.shared) }
-}
-struct Entry: Decodable, Identifiable {
-  let id: String, spec: String, tag: String, purpose: String, revision: String, vision: Bool,
-    size: Double
-  var pretty: String {
-    id.replacingOccurrences(of: "-4bit", with: "").replacingOccurrences(of: "-Instruct", with: "")
+
+  func plan(_ h: Metrics, catalog: [Entry] = []) -> ModelPlan {
+    ModelPlan(
+      models: models, catalog: catalog, remaining: remaining, budget: h.budget,
+      space: h.diskTotal == nil ? nil : h.free - (h.diskReserve ?? 0))
+  }
+  var sharingStep: SharingStep {
+    SharingStep.next(
+      hasModel: !models.isEmpty, shared: !shared.isEmpty, hasKey: !keys.isEmpty,
+      started: started, exposed: exposed)
   }
 }
 enum Page: String, CaseIterable {
@@ -105,22 +105,6 @@ enum Page: String, CaseIterable {
     case .settings: return "slider.horizontal.3"
     }
   }
-}
-enum Role: String {
-  case studio = "本机"
-  case air = "远程"
-}
-struct ChatItem: Identifiable {
-  var id = UUID()
-  var user: Bool, text: String
-  var attachment: Attachment?
-  var footer: String = ""
-  var incomplete = false
-}
-struct Attachment {
-  var name: String
-  var content: String
-  var image: Bool
 }
 struct Issued: Identifiable {
   var id = UUID()

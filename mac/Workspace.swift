@@ -10,6 +10,9 @@ struct Workspace: View {
           Rectangle().fill(Color.line).frame(width: 1)
           VStack(spacing: 0) {
             header(s, h)
+            if c.page == .models {
+              TransferPanel(s: s, h: h).padding(.horizontal, 27).padding(.bottom, 10)
+            }
             if c.page == .chat {
               ChatPage(s: s).padding(.horizontal, 27).padding(.bottom, 21)
             } else {
@@ -39,6 +42,9 @@ struct Workspace: View {
           } else {
             Text(c.fatal).desc()
             Action("重新启动", "arrow.clockwise", primary: true) { c.retry() }
+            if !c.transcript.isEmpty {
+              Action("导出当前对话", "square.and.arrow.up") { c.exportChat() }
+            }
           }
         }.frame(maxWidth: .infinity, maxHeight: .infinity).background(Color.bg)
       }
@@ -79,19 +85,23 @@ struct Workspace: View {
     HStack(spacing: 12) {
       Text(c.page.rawValue).font(.system(size: 23, weight: .bold))
       if c.page == .home {
-        StatusPill(s.started ? "本机运行中" : "本机未启动", s.started ? .teal : .muted, dot: true)
+        StatusPill(s.started ? "API 服务已开" : "API 服务已关", s.started ? .teal : .muted, dot: true)
       }
       Spacer()
       if !c.busy.isEmpty { ProgressView().controlSize(.small) }
       switch c.page {
       case .home:
-        if s.started {
-          Action("本机对话", "bubble.left", primary: true) { c.chatFrom(.studio) }.disabled(
-            s.models.isEmpty)
-          Action("停止服务", "stop.fill", red: true) { c.stop() }.disabled(!c.busy.isEmpty)
+        if s.connected && !s.airModels.isEmpty {
+          Action("远程对话", "laptopcomputer") { c.chatFrom(.air) }
         } else {
           Action("连接另一台 Mac", "laptopcomputer") { c.page = .remote }
-          Action("启动本机服务", "play.fill", primary: true) { c.start() }.disabled(!c.busy.isEmpty)
+        }
+        if c.sessions.local.hasContent || c.preferredLocal != nil {
+          Action(c.sessions.local.hasContent ? "继续本机对话" : "本机对话", "bubble.left", primary: true) {
+            c.chatFrom(.studio)
+          }
+        } else {
+          Action("添加本地模型", "folder.badge.plus", primary: true) { c.chooseFolder("register") }
         }
       case .models:
         if FileManager.default.fileExists(
@@ -119,7 +129,7 @@ struct Workspace: View {
           Action("远程对话", "bubble.left", primary: true) { c.chatFrom(.air) }.disabled(
             s.airModels.isEmpty)
         } else {
-          Action("导入配对文件", "doc.badge.plus") { c.importPair() }
+          Action("导入配对文件", "doc.badge.plus") { c.importPair() }.disabled(!c.busy.isEmpty)
         }
       case .chat:
         Action("导出对话", "square.and.arrow.up") { c.exportChat() }.disabled(
@@ -164,12 +174,12 @@ struct Sidebar: View {
   var body: some View {
     VStack(alignment: .leading, spacing: 4) {
       Logotype().padding(.top, 48).padding(.leading, 6).padding(.bottom, 18)
-      group("推理服务", [.home, .models, .access, .events])
-      group("跨设备", [.remote, .chat])
+      group("工作空间", [.home, .chat, .models, .events])
+      group("连接与共享", [.access, .remote])
       Spacer(minLength: 15)
       VStack(alignment: .leading, spacing: 8) {
         HStack(spacing: 7) {
-          Circle().fill(s.started ? Color.teal : .muted).frame(width: 7, height: 7)
+          Circle().fill(!s.active.isEmpty || s.started ? Color.teal : .muted).frame(width: 7, height: 7)
           Text(h.chip).font(.system(size: 13, weight: .semibold)).fitOne()
           Spacer()
         }
@@ -208,8 +218,15 @@ struct Sidebar: View {
         Text(p.rawValue).font(.system(size: 13.5, weight: sel ? .semibold : .medium))
         Spacer(minLength: 0)
         if p == .models {
-          Text("\(s.models.count)").font(.system(size: 11, design: .rounded)).foregroundStyle(
-            Color.slate)
+          if let progress = c.progress {
+            Text("\(Int(progress.ratio * 100))%").monospacedDigit().foregroundStyle(Color.cobalt)
+              .font(.system(size: 11)).help(progress.file)
+          } else if c.transferIssue != nil {
+            Image(systemName: "exclamationmark.circle").foregroundStyle(Color.peach)
+          } else {
+            Text("\(s.models.count)").font(.system(size: 11, design: .rounded)).foregroundStyle(
+              Color.slate)
+          }
         }
         if (p == .remote && s.connected) || (p == .access && s.exposed) {
           Circle().fill(Color.teal).frame(width: 6, height: 6)
@@ -253,52 +270,28 @@ struct HomePage: View {
       HStack(alignment: .top, spacing: 15) {
         VStack(alignment: .leading, spacing: 13) {
           SectionTitle("本机模型") { Tiny("chevron.right", "查看模型库") { c.page = .models } }
-          if s.models.isEmpty {
-            HStack(spacing: 13) {
-              Image(systemName: "shippingbox").font(.system(size: 29)).foregroundStyle(Color.cobalt)
-              VStack(alignment: .leading, spacing: 5) {
-                Text("添加第一个 MLX 模型").fontWeight(.semibold)
-                Text("关联本地文件夹，或从目录下载。").desc()
-              }
-            }.padding(.vertical, 12)
-            HStack {
-              Action("打开模型库", "square.stack", primary: true) { c.page = .models }
-              Action("本地添加", "folder") { c.chooseFolder("register") }
-            }
-          } else {
-            let name = h.loaded.isEmpty ? s.models[0].id : h.loaded
-            HStack {
-              Image(systemName: "cube.fill").foregroundStyle(Color.cobalt)
-              Text(name).fontWeight(.semibold).fitOne()
-            }
-            Text(
-              h.loaded.isEmpty
-                ? "按需加载 · 共 \(s.models.count) 款"
-                : "\(h.phaseName) · 空闲\(s.ttl==0 ? "保持驻留":" \(s.ttl) 分钟后释放")"
-            ).desc()
-            HStack {
-              Action(
-                h.loaded.isEmpty ? "加载模型" : "卸载模型",
-                h.loaded.isEmpty ? "arrow.up.circle" : "arrow.down.circle"
-              ) { c.send(h.loaded.isEmpty ? "load" : "unload", ["model": name]) }.disabled(
-                !c.busy.isEmpty || !s.active.isEmpty)
-              Action("模型库", "square.stack") { c.page = .models }
-            }
-          }
+          localPanel
         }.frame(minHeight: 151, alignment: .topLeading).paper()
         VStack(alignment: .leading, spacing: 13) {
           SectionTitle("设备访问") {
             StatusPill(s.exposed ? "HTTPS 直连" : "直连已关", s.exposed ? .teal : .muted, dot: true)
           }
-          Text(s.started ? s.localURL : "尚未监听本机端口").mono(12.6).fitOne()
+          Text(s.started ? s.localURL : "本机对话和测速无需启动服务").mono(12.6).fitOne()
           Text("\(s.keys.count) 把设备密钥   ·   \(s.shared.count) 个模型允许 API 调用").desc()
           HStack {
             Action("配置访问", "key.horizontal") { c.page = .access }
-            if s.started { Action("复制地址", "doc.on.doc") { c.paste(s.localURL) } }
+            if s.started {
+              Action("停止服务", "stop.fill", red: true) { c.stop() }.disabled(!c.busy.isEmpty)
+              Tiny("doc.on.doc", "复制本机地址") { c.paste(s.localURL) }
+            } else {
+              Action("启动本机服务", "play.fill") { c.start() }.disabled(!c.busy.isEmpty)
+            }
           }
         }.frame(minHeight: 151, alignment: .topLeading).paper()
       }
-      if s.started && !s.active.isEmpty {
+      if s.bench > 0 {
+        MeasurePanel(s: s, h: h)
+      } else if !s.active.isEmpty {
         LivePanel(s: s)
       } else {
         HStack(spacing: 11) {
@@ -308,6 +301,52 @@ struct HomePage: View {
           Tiny("arrow.right", "查看用量记录") { c.page = .events }
         }.padding(.horizontal, 5)
       }
+    }
+  }
+  @ViewBuilder var localPanel: some View {
+    let plan = s.plan(h, catalog: c.catalog)
+    if let p = c.progress {
+      Text(p.id).fontWeight(.semibold).fitOne()
+      ProgressView(value: p.ratio)
+      HStack {
+        Text(p.file).desc().fitOne()
+        Spacer()
+        Action("暂停", "pause.fill", compact: true) { c.send("pause") }
+          .disabled(p.file == "正在暂停")
+      }
+    } else if let item = c.preferredLocal {
+      Picker("本机对话模型", selection: Binding(
+        get: { item.id }, set: { c.selectLocal($0) })
+      ) {
+        ForEach(plan.usable) { m in Text(m.id).tag(m.id) }
+      }.labelsHidden().disabled(c.generating || c.importing)
+      let warm = h.loaded == item.id
+      Text((item.vision ? "图文" : "文本") + "  ·  " + gb(item.weight) + "  ·  "
+        + (warm ? h.phaseName : "发送时自动加载")).desc()
+      HStack {
+        Action(warm ? "卸载模型" : "加载模型", warm ? "arrow.down.circle" : "arrow.up.circle") {
+          c.send(warm ? "unload" : "load", ["model": item.id])
+        }.disabled(!c.busy.isEmpty || !s.active.isEmpty || s.bench > 0)
+        Action("本机测速", "gauge") { c.page = .events }
+      }
+    } else if c.transferIssue != nil {
+      Text("下载未完成").fontWeight(.semibold)
+      Text("可在模型库查看原因或重试。").desc()
+      Action("查看下载", "arrow.right") { c.page = .models }
+    } else if let option = plan.starter {
+      let resume = option.state == .resume
+      Text(option.id).fontWeight(.semibold).fitOne()
+      Text((resume ? "可继续下载，剩余 " : "用小模型试运行，下载量 ") + gb(option.need, digits: 2)).desc()
+      HStack {
+        Action(resume ? "继续下载" : "下载试用", "arrow.down", primary: true) {
+          c.requestDownload(option)
+        }
+        Action("更多模型", "square.stack") { c.page = .models }
+      }
+    } else {
+      Text("还没有可用模型").fontWeight(.semibold)
+      Text(h.diskTotal == nil ? "请连接下载盘或更换存储位置。" : "请检查权重预算与磁盘余量。").desc()
+      Action("打开模型库", "square.stack") { c.page = .models }
     }
   }
   var hero: some View {
