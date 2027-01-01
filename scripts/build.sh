@@ -14,7 +14,7 @@ uv pip install --no-deps --python "$py" -r requirements.lock
 mkdir -p "$app/Contents/Resources" "$build/SwiftModules"
 runtime="$app/Contents/Resources/runtime"
 "$py" -B scripts/stage.py "$runtime"
-"$py" -B scripts/backends.py "$runtime"
+SSL_CERT_FILE="${SSL_CERT_FILE:-$("$py" -m certifi)}" "$py" -B scripts/backends.py "$runtime"
 swiftc -module-cache-path "$build/SwiftModules" scripts/icon.swift -o "$build/icon"
 "$build/icon" "$build/AppIcon.iconset"
 iconutil -c icns "$build/AppIcon.iconset"

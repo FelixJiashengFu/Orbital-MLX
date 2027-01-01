@@ -1,0 +1,61 @@
+name: Build macOS DMG
+
+on:
+  # Opt in on this PR without publishing a tag or modifying the default branch.
+  push:
+    branches: [codex/workflow-improvements]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  dmg:
+    if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[dmg]')
+    name: Package and verify Apple Silicon app
+    runs-on: macos-26
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: '0.13.14'
+          enable-cache: false
+      - name: Build and ad hoc sign the application
+        run: bash scripts/build.sh
+      - name: Create and verify the disk image
+        run: bash scripts/package.sh
+      - name: Test the mounted application and write checksums
+        shell: bash
+        run: |
+          set -euo pipefail
+          version=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' mac/Info.plist)
+          name="Orbital-MLX-$version-${GITHUB_SHA:0:8}-arm64"
+          mkdir dist
+          mv "../build/Orbital-MLX-$version-arm64.dmg" "dist/$name.dmg"
+          ../build/venv/bin/python -IB scripts/verify_dmg.py "dist/$name.dmg"
+          cd dist
+          shasum -a 256 "$name.dmg" > SHA256SUMS.txt
+          shasum -a 256 -c SHA256SUMS.txt
+          echo "name=$name" >> "$GITHUB_OUTPUT"
+          {
+            echo "### Apple Silicon · $GITHUB_SHA"
+            echo "Ad hoc signed, not notarized. No model weights included."
+            echo
+            echo '~~~'
+            cat SHA256SUMS.txt
+            echo '~~~'
+          } >> "$GITHUB_STEP_SUMMARY"
+        id: image
+      - name: Upload DMG and SHA-256
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ steps.image.outputs.name }}
+          path: |
+            dist/*.dmg
+            dist/SHA256SUMS.txt
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 14
