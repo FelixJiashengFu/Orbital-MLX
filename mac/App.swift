@@ -85,6 +85,7 @@ struct Application {
     a.addItem(
       withTitle: "关于 Orbital MLX",
       action: #selector(NSApplication.orderFrontStandardAboutPanel(_:)), keyEquivalent: "")
+    a.addItem(item("在 GitHub 上点星…", #selector(starProject)))
     a.addItem(item("设置…", #selector(settings), ","))
     a.addItem(.separator())
     a.addItem(
@@ -124,6 +125,11 @@ struct Application {
     menu.addItem(.separator())
     menu.addItem(
       withTitle: "退出并停止服务", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+  }
+  @objc func starProject() {
+    if let url = URL(string: "https://github.com/FelixJiashengFu/Orbital-MLX") {
+      NSWorkspace.shared.open(url)
+    }
   }
   @objc func settings() {
     controller.page = .settings

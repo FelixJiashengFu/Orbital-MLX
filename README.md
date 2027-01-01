@@ -20,6 +20,8 @@
   <a href="CHANGELOG.md">更新记录</a>
 </p>
 
+<p align="center"><a href="https://github.com/FelixJiashengFu/Orbital-MLX#start-of-content" title="打开仓库后，点击右上角的 Star"><img src=".github/star-zh.svg" width="182" height="36" alt="在 GitHub 点星 · Orbital-MLX"></a></p>
+
 <p align="center"><sub>Apple Silicon　 ·　 macOS 15+　 ·　 SwiftUI　 ·　 MLX-LM / MLX-VLM　 ·　 简体中文界面</sub></p>
 
 <img src="docs/screens/workstation.png" width="100%" alt="在 MacBook Air M2 上运行 Orbital，工作站显示本机硬件、MLX 占用、模型和访问状态">
