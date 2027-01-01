@@ -12,6 +12,18 @@ struct ChatPage: View {
     if c.role == .air { return s.airModels.first { $0.vision }?.id }
     return s.models.first { $0.vision && $0.weight <= s.metrics.budget }?.id
   }
+  private var waitingStatus: String {
+    if c.role == .air { return "等待已配对主机返回正文…" }
+    if let index = s.active.firstIndex(where: { $0.nativeChat == true }), !s.active[index].running {
+      return index > 0 ? "排队中，前面还有 \(index) 个请求" : "等待本机推理引擎…"
+    }
+    switch c.metrics?.phase {
+    case "loading": return "正在加载模型权重…"
+    case "prefill": return "正在处理输入…"
+    case "decoding": return "正在生成回答…"
+    default: return "正在准备推理…"
+    }
+  }
   var body: some View {
     VStack(spacing: 13) {
       HStack(spacing: 12) {
@@ -143,7 +155,7 @@ struct ChatPage: View {
                 if item.text.isEmpty && !item.user {
                   HStack(spacing: 10) {
                     ProgressView().controlSize(.small)
-                    Text("加载或生成中…").desc()
+                    Text(waitingStatus).desc()
                   }
                 } else {
                   Text(formatReply(item)).font(.system(size: 14)).lineSpacing(4).textSelection(
@@ -220,7 +232,7 @@ struct ChatPage: View {
             Color.muted
           ).padding(.leading, 5).padding(.top, 1)
         }
-        TextEditor(text: $c.draft).font(.system(size: 14)).scrollContentBackground(.hidden).frame(
+        TextEditor(text: c.draftBinding).font(.system(size: 14)).scrollContentBackground(.hidden).frame(
           height: 65
         ).focused($editing).onAppear { editing = true }
       }

@@ -6,6 +6,7 @@ enum Role: String {
 }
 
 struct Conversation {
+  var id = UUID()
   var model = ""
   var transcript: [ChatItem] = []
   var draft = ""

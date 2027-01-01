@@ -14,7 +14,7 @@ struct Workspace: View {
               TransferPanel(s: s, h: h).padding(.horizontal, 27).padding(.bottom, 10)
             }
             if c.page == .chat {
-              ChatPage(s: s).padding(.horizontal, 27).padding(.bottom, 21)
+              ChatPage(s: s).id(c.sessions.current.id).padding(.horizontal, 27).padding(.bottom, 21)
             } else {
               ScrollView {
                 Group {
@@ -288,6 +288,23 @@ struct HomePage: View {
             }
           }
         }.frame(minHeight: 151, alignment: .topLeading).paper()
+      }
+      if c.progress == nil && c.preferredLocal != nil {
+        if c.transferIssue != nil {
+          HStack {
+            Text("模型下载未完成，已保留可复用的文件。").desc()
+            Spacer()
+            Action("查看原因", "arrow.right", compact: true) { c.page = .models }
+          }.paper(12)
+        } else if let option = s.plan(h, catalog: c.catalog).starter, option.state == .resume {
+          HStack {
+            Image(systemName: "arrow.down.circle").foregroundStyle(Color.cobalt)
+            Text(option.id).fontWeight(.medium).fitOne()
+            Text("剩余 " + gb(option.need, digits: 2)).desc()
+            Spacer()
+            Action("继续下载", "arrow.down", compact: true) { c.requestDownload(option) }
+          }.paper(12)
+        }
       }
       if s.bench > 0 {
         MeasurePanel(s: s, h: h)

@@ -148,6 +148,7 @@ class Control:
                     model=r["model"],
                     created=r["created"],
                     running=k == st.running,
+                    nativeChat=r["chat_task"] is not None,
                 )
                 for k, r in st.live.items()
             ],

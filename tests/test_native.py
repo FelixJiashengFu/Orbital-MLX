@@ -147,6 +147,9 @@ class NativeFlow(unittest.IsolatedAsyncioTestCase):
             task = asyncio.create_task(self.app.command(self.message))
             await asyncio.sleep(0)
             request = next(iter(self.st.live))
+            queued = self.events_of("state")[-1]["active"][0]
+            self.assertTrue(queued["nativeChat"])
+            self.assertFalse(queued["running"])
             await self.app.command(dict(op="cancel", request=request))
             await asyncio.wait_for(task, 2)
             self.assertIsNone(self.app.speech)
@@ -201,6 +204,9 @@ class NativeFlow(unittest.IsolatedAsyncioTestCase):
         await self.st.publish("127.0.0.1", 24625)
         await self.app.air.connect(self.st.remote_url, self.st.pin, key)
         await self.app.command({**self.message, "via": "air"})
+        self.assertFalse(any(
+            req["nativeChat"] for state in self.events_of("state") for req in state["active"]
+        ))
         self.assertEqual([p["text"] for p in self.events_of("token")], ["第一段", "第二段"])
         self.assertEqual(self.events_of("complete")[0]["tokens"], 5)
         self.assertEqual(self.app.v.data["stats"][0]["source"], "远程")

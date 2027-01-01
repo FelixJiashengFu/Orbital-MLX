@@ -48,6 +48,7 @@ struct RequestStat: Decodable, Identifiable {
 }
 struct Active: Decodable, Identifiable {
   let id: String, model: String, created: Double, running: Bool
+  let nativeChat: Bool?
 }
 struct Interface: Decodable, Identifiable {
   let ip: String, name: String

@@ -41,6 +41,20 @@ final class Controller: ObservableObject {
     get { sessions.current.draft }
     set { sessions.current.draft = newValue }
   }
+  // An old NSTextView can finish editing after a role change or a new chat.
+  // Never apply that delayed edit to the newly displayed conversation.
+  var draftBinding: Binding<String> {
+    let id = sessions.current.id
+    return Binding(
+      get: { [weak self] in
+        guard let self, self.sessions.current.id == id else { return "" }
+        return self.draft
+      },
+      set: { [weak self] value in
+        guard let self, self.sessions.current.id == id else { return }
+        self.draft = value
+      })
+  }
   var attachment: Attachment? {
     get { sessions.current.attachment }
     set { sessions.current.attachment = newValue }
@@ -472,6 +486,7 @@ final class Controller: ObservableObject {
     ) { [weak self] in
       guard let self, self.progress == nil else { return }
       self.transferIssue = nil
+      self.recentModel = ""
       self.send("download", ["model": option.id])
     }
   }
@@ -515,6 +530,7 @@ final class Controller: ObservableObject {
   func clearChat() {
     attachmentRevision = UUID()
     importing = false
+    sessions.current.id = UUID()
     transcript = []
     draft = ""
     attachment = nil
@@ -608,11 +624,13 @@ final class Controller: ObservableObject {
     ])
   }
   func exportChat() {
+    let items = transcript
+    guard !items.isEmpty else { return }
     let p = NSSavePanel()
     p.nameFieldStringValue = "Orbital-Chat.md"
     if p.runModal() == .OK, let u = p.url {
       do {
-        let t = transcript.map { i in
+        let t = items.map { i in
           let a = i.attachment.map { "附件 " + $0.name + "\n\n" } ?? ""
           return (i.user ? "## 提问" : "## 回答") + "\n\n" + a + i.text + "\n\n" + i.footer
         }.joined(separator: "\n\n")

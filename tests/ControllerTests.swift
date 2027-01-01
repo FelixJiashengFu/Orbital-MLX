@@ -1,4 +1,5 @@
 import Foundation
+import SwiftUI
 
 // Only built in the macOS test executable. No process launch, keychain or network.
 final class Bridge {
@@ -40,6 +41,10 @@ enum ControllerTests {
     }
     receive(state)
     precondition(c.model == "m100" && c.canChat && !c.snap!.started)
+    let previousEditor = c.draftBinding
+    c.clearChat()
+    previousEditor.wrappedValue = "discarded edit"
+    precondition(c.draft.isEmpty)
     c.draft = "local only"
     c.attachment = Attachment(name: "local.txt", content: "local attachment", image: false)
     c.ask()
@@ -71,7 +76,9 @@ enum ControllerTests {
     ]
     receive(state)
     receive(["event": "ok", "action": "connect", "id": Bridge.sent.last!["id"]!])
+    let localEditor = c.draftBinding
     c.chatFrom(.air)
+    localEditor.wrappedValue = "late local edit"
     precondition(c.canChat && c.draft.isEmpty && c.attachment == nil)
     c.draft = "remote"
     c.ask()
@@ -85,7 +92,9 @@ enum ControllerTests {
     state["airModels"] = []
     receive(state)
     precondition(!c.canChat && c.transcript.count == 2)
+    let remoteEditor = c.draftBinding
     c.chatFrom(.studio)
+    remoteEditor.wrappedValue = "late remote edit"
     precondition(c.draft == "local only" && c.attachment?.name == "local.txt")
     c.peerPin = String(repeating: "b", count: 64)
     c.connect()
@@ -93,6 +102,33 @@ enum ControllerTests {
     c.confirm!.handler()
     receive(["event": "failure", "action": "connect", "id": Bridge.sent.last!["id"]!, "message": "offline"])
     precondition(c.sessions.remote.transcript.count == 2)
+    c.note = nil
+    c.confirm = nil
+    c.peerPin = String(repeating: "a", count: 64)
+    c.chatFrom(.air)
+    c.connect()
+    precondition(c.confirm == nil)
+    state["connected"] = true
+    state["airModels"] = [
+      ["id": "r", "vision": false, "loaded": false, "context_window": 4096, "weight_bytes": 1] as JSON
+    ]
+    receive(state)
+    precondition(!c.canChat)
+    receive(["event": "ok", "action": "connect", "id": Bridge.sent.last!["id"]!])
+    precondition(c.canChat && c.transcript.count == 2)
+    state["connected"] = false
+    receive(state)
+    c.peerPin = String(repeating: "b", count: 64)
+    c.connect()
+    c.confirm!.handler()
+    state["connected"] = true
+    receive(state)
+    precondition(!c.canChat && c.transcript.count == 2)
+    receive(["event": "ok", "action": "connect", "id": Bridge.sent.last!["id"]!])
+    remoteEditor.wrappedValue = "previous host"
+    precondition(c.canChat && !c.sessions.remote.hasContent)
+    c.chatFrom(.studio)
+    precondition(c.draft == "local only" && c.attachment?.name == "local.txt")
     c.ask()
     receive(["event": "fatal", "message": "test interruption"])
     precondition(!c.generating && c.transcript.last!.incomplete)
