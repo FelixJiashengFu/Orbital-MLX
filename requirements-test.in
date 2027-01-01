@@ -1,0 +1,8 @@
+# Reuse the app's pins without installing the MLX runtime or model weights.
+-c requirements.lock
+aiohttp
+certifi
+cryptography
+psutil
+yarl
+ruff==0.17.8
